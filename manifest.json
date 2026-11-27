@@ -1,0 +1,28 @@
+{
+ "name": "Configurazioni RMP",
+ "short_name": "RMP",
+ "start_url": ".",
+ "scope": ".",
+ "display": "standalone",
+ "background_color": "#151c2c",
+ "theme_color": "#151c2c",
+ "lang": "it",
+ "icons": [
+  {
+   "src": "icona-rmp-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icona-rmp-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icona-rmp-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
