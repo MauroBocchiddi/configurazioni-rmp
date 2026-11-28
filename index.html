@@ -164,13 +164,14 @@
 
   /* ---------- avvio: dopo l'accesso legge tutti i dati, aggiorna il proprio profilo, poi risponde all'app ---------- */
   var started = false;
+  function canAi() { if (isAdmin()) return true; try { var p = session && cache.get('permessi/' + session.user.id); return !!(p && p.ai === true); } catch (e) { return false; } }
   async function start() {
     if (started) return; started = true;
     try { await loadAll(); } catch (e) { console.error(e); }
     try { var pk = 'profili/' + session.user.id, pv = cache.get(pk) || {}; if (pv.name !== nameOf(session.user) || pv.email !== session.user.email) await put(pk, { name: nameOf(session.user), email: session.user.email, at: new Date().toISOString() }); } catch (e) { /* ok */ }
     readyRes();
   }
-  var MAP = { db: function () { return db; }, user: function () { return user; }, assets: function () { return isAdmin() ? assets : null; }, downloads: function () { return downloads; }, sample: function () { return isAdmin() ? sample : null; }, dictation: function () { return dictation; }, permissions: function () { return permissions; } };
+  var MAP = { db: function () { return db; }, user: function () { return user; }, assets: function () { return canAi() ? assets : null; }, downloads: function () { return downloads; }, sample: function () { return canAi() ? sample : null; }, dictation: function () { return dictation; }, permissions: function () { return permissions; } };
   window.claude = { use: function (n) { return ready.then(function () { return MAP[n] ? MAP[n]() : null; }); } };
 })();
 
@@ -1443,6 +1444,18 @@ html.guanti .search input[type="search"] { padding-right: 104px !important; }
 .set-invr .icon[aria-pressed="true"] { color: var(--danger, #f87171); }
 .set-invres { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--card-bg-hh); }
 .set-invres p { margin: 0; }
+.cap-s { margin: 4px 0 0; font: 600 12px/1.2 var(--font-head); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.perm-pk { display: grid; gap: 8px; }
+.perm-rl { display: grid; padding: 4px; border-radius: 18px; background: var(--card-bg-h); }
+.perm-r { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-radius: 14px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.perm-r b { display: block; font: 600 15px/1.3 var(--font-body); }
+.perm-r small { display: block; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.perm-r > span { flex: 1; min-width: 0; }
+.perm-r .ck { flex: none; color: var(--c-in); visibility: hidden; }
+.perm-r[aria-pressed="true"] { background: var(--card-bg-hh); }
+.perm-r[aria-pressed="true"] .ck { visibility: visible; }
+.perm-cu { display: grid; gap: 10px; padding: 4px 4px 2px; }
+.perm-tag { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 10px; background: var(--card-bg-hh); color: var(--ink); font: 600 11px/1.6 var(--font-body); vertical-align: 1px; }
 .set-invres [data-invok] { width: 100%; justify-content: center; }
 .set-invres code { font: 600 17px/1.3 var(--font-mono, ui-monospace, monospace); letter-spacing: .02em; user-select: all; overflow-wrap: anywhere; }
 #dlgSet .set-code code { flex: 1 1 220px; min-width: 0; word-break: break-all; user-select: all; -webkit-user-select: all; font: 500 14px/1.4 var(--font-mono, ui-monospace, monospace); padding: 10px 14px; border-radius: 12px; background: var(--card-bg-h); }
@@ -3240,10 +3253,13 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       </section>
       <section class="set-g" id="setInv" hidden><h3>Invita un collega</h3>
         <label class="fld"><span>Email del collega</span><input type="email" id="setInvEm" placeholder="nome@email.it" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="email"></label>
+        <p class="cap-s">Cosa può fare</p>
+        <div class="perm-pk" id="setInvPk"></div>
         <button type="button" class="btn" id="setInvGo">Crea account</button>
         <div class="set-invres" id="setInvRes" hidden></div>
-        <p class="hint" id="setInvH">L'app crea l'account con una password provvisoria: con «Via email» o «Via WhatsApp» gli arriva il messaggio già pronto con l'indirizzo dell'app, l'email e la password. Entra in sola lettura: può solo fare segnalazioni.</p>
+        <p class="hint" id="setInvH">L'app crea l'account con una password provvisoria: con «Via email» o «Via WhatsApp» gli arriva il messaggio già pronto con l'indirizzo dell'app, l'email e la password. Scegli sopra cosa può fare: lo puoi cambiare quando vuoi dall'elenco «Colleghi».</p>
         <div class="set-inv2"><button type="button" class="btn small" id="setInvCopy">Copia indirizzo</button><button type="button" class="btn small" id="setInvList" aria-expanded="false">Colleghi</button></div>
+        <div class="set-invres" id="setInvPerm" hidden></div>
         <div class="set-invl" id="setInvBox" hidden></div>
       </section>
       <section class="set-g"><h3>Su tutti i tuoi dispositivi</h3>
@@ -4336,6 +4352,11 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     } catch (e) { return Promise.resolve(null); }
   };
 
+  /* permessi per sezione dei colleghi (solo versione su Supabase): state.perm = { ruolo, sez: [...], seg, ai } */
+  const PERM_SEZ = [['ar', 'Archivio articoli'], ['art', 'Articoli e Ricette'], ['as', 'Assi'], ['cb', 'Configurazione base'], ['do', 'Dorsale'], ['if', 'Interfalde'], ['iz', 'Interventi'], ['ws', 'Lavori settimanali'], ['iv', 'Inventario'], ['info', 'Informazioni']];
+  const PERM_RUOLI = { consultazione: ['Consultazione', 'Vede tutto e fa segnalazioni'], operatore: ['Operatore', '+ modifica Lavori settimanali e Interventi'], progettazione: ['Progettazione', 'Modifica tutte le sezioni, foto e AI comprese'], personalizzato: ['Personalizzato', 'Scegli tu sezione per sezione'] };
+  const CW = sec => !!(state.canWrite || (state.perm && Array.isArray(state.perm.sez) && state.perm.sez.includes(sec)));
+  const permSezNames = p => (p && Array.isArray(p.sez) ? PERM_SEZ.filter(x => p.sez.includes(x[0])).map(x => x[1]) : []);
   const state = {
     status: 'loading', slow: false, confirmed: false, items: [], names: DEFAULT_NAMES.slice(),
     q: '', robot: 'all', canWrite: false, canAdmin: false, own: false, errCode: ''
@@ -4446,9 +4467,21 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       .sort((a, b) => (artFavIs(b) - artFavIs(a)) || ROBOT_IDS.indexOf(a.robot) - ROBOT_IDS.indexOf(b.robot) || cmp(Number(a.baia) || 0, Number(b.baia) || 0) || cmp(String(a.baia || ''), String(b.baia || '')) || cmp(a.articolo, b.articolo));
   }
 
+  function permLoad() {
+    return new Promise(res => {
+      let first = true; const t = setTimeout(() => { if (first) { first = false; res(null); } }, 6000);
+      try {
+        db.collection('permessi').doc(meId).onSnapshot(d => {
+          const v = d && d.exists ? d.data() : null;
+          if (first) { first = false; clearTimeout(t); res(v); return; }
+          if (JSON.stringify(v) !== JSON.stringify(state.perm)) { toast('I tuoi permessi sono cambiati: ricarico l\'app.'); setTimeout(() => location.reload(), 1600); }
+        }, () => { if (first) { first = false; clearTimeout(t); res(null); } });
+      } catch (e) { if (first) { first = false; clearTimeout(t); res(null); } }
+    });
+  }
   function renderNotice() {
     const parts = [];
-    if (!state.canWrite && state.status !== 'loading') parts.push('Accesso in sola lettura: puoi consultare le configurazioni ma non modificarle.'); /* durante il caricamento non si sa ancora: niente avviso che poi sparisce */
+    if (!state.canWrite && state.status !== 'loading') { const ps = permSezNames(state.perm); parts.push(ps.length ? 'Puoi modificare: ' + ps.join(', ') + '. Il resto è in sola lettura.' : 'Accesso in sola lettura: puoi consultare le configurazioni ma non modificarle.'); } /* durante il caricamento non si sa ancora: niente avviso che poi sparisce */
     if (state.slow && !state.confirmed && state.status !== 'nodb') parts.push('I dati non rispondono ancora. L\'elenco si aggiornerà appena la connessione torna.');
     $('#notice').textContent = parts.join(' ');
   }
@@ -4560,7 +4593,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     if (!state.items.length) {
       box.innerHTML = stateBox('Nessuna configurazione registrata',
         'Registra la prima: articolo, robot, baia, assi X Y Z e ricetta allegata.',
-        state.canWrite ? '<button type="button" class="btn primary" data-act="new">Nuova configurazione</button>' : '');
+        CW('art') ? '<button type="button" class="btn primary" data-act="new">Nuova configurazione</button>' : '');
       return;
     }
     const rows = visible();
@@ -4580,7 +4613,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
           last = k; const g = rows.filter(x => dupKey(x) === k), ok = !!dupOk[dupId(k)];
           h = '<div class="dup-h" data-dk="' + esc(k) + '"><div class="dup-t"><b>' + esc(r.articolo) + '</b> <span>' + esc(r.descrizione || '') + '</span><small>' + g.length + ' schede' + (ok ? ' · controllato: vanno bene' : '') + '</small></div><div class="dup-b">' +
             wsB('cmp', 'Confronta le schede', 'data-dupcf="' + esc(g[0].id) + '|' + esc(g[1].id) + '"') +
-            (state.canWrite ? wsB(ok ? 'undo' : 'ok', ok ? 'Rimetti da controllare' : 'Vanno bene entrambe', 'data-dupok="' + esc(k) + '"', ok ? '' : 'ok') : '') + '</div></div>';
+            (CW('art') ? wsB(ok ? 'undo' : 'ok', ok ? 'Rimetti da controllare' : 'Vanno bene entrambe', 'data-dupok="' + esc(k) + '"', ok ? '' : 'ok') : '') + '</div></div>';
         }
         return h + rowHTML(r);
       }).join('');
@@ -4675,7 +4708,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       const df = ks.map(k => '<li><b>' + esc(hsPath(k)) + ':</b> <s>' + esc(hsShort(fb[k])) + '</s> → ' + esc(hsShort(fa[k])) + '</li>').join('');
       const cur = HS_COLL[e.coll].list().find(r => r.id === e.rid);
       let btn = '';
-      if (state.canWrite && e.before && (e.action === 'modifica' || e.action === 'ripristino' || (e.action === 'elimina' && !cur))) {
+      if (CW('art') && e.before && (e.action === 'modifica' || e.action === 'ripristino' || (e.action === 'elimina' && !cur))) {
         const lbl = e.action === 'elimina' ? 'Ripristina' : 'Torna a prima di questa modifica';
         btn = hsAsk === e.id ? '<div class="hs-btn"><span class="hint">Sicuro?</span><button type="button" class="btn small primary" data-hsgo="' + esc(e.id) + '">Sì, ripristina</button><button type="button" class="btn small" data-hsno>Annulla</button></div>'
           : '<div class="hs-btn"><button type="button" class="btn small" data-hsask="' + esc(e.id) + '">' + lbl + '</button></div>';
@@ -5085,7 +5118,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
 
   function openEditor(item, opts) {
     const copy = !!(opts && opts.copy);
-    if (!state.canWrite && !item) return;
+    if (!CW('art') && !item) return;
     editing = item && !copy ? item : null;
     if (editing) recPush(editing.id);
     const src = item || {};
@@ -5114,7 +5147,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     $('#f-sch').value = src.schemaCodice || '';
     $('#f-note').value = src.note || '';
 
-    const ro = !state.canWrite;
+    const ro = !CW('art');
     $('#dlgTitle').textContent = editing ? (editing.articolo || 'Configurazione') : (copy && !(opts && opts.prefill) ? 'Nuova configurazione (copia)' : 'Nuova configurazione');
     const meta = $('#dlgMeta');
     if (editing) {
@@ -5532,7 +5565,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   }
 
   function openIf(rec) {
-    const ro = !state.canWrite;
+    const ro = !CW('if');
     if (!rec && ro) return;
     editingIf = rec || null;
     $('#if-robot').innerHTML = ROBOT_IDS.map(id => '<option value="' + id + '">' + esc(robotName(id)) + '</option>').join('');
@@ -5590,7 +5623,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   });
   $('#frmIf').addEventListener('submit', async e => {
     e.preventDefault();
-    if (savingIf || !state.canWrite) return;
+    if (savingIf || !CW('if')) return;
     if (!db) { showErrIf('Dati non disponibili in questa vista.'); return; }
     $('#errIf').hidden = true;
     const now = new Date().toISOString();
@@ -5633,7 +5666,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   const liveIf = () => editingIf ? interfalde.find(x => x.id === editingIf.id) || null : null;
   function refreshTpIf() {
     const b = $('#btnTpIf'); if (!b) return;
-    const r = liveIf(), ro = !state.canWrite;
+    const r = liveIf(), ro = !CW('if');
     b.hidden = !r || (ro && !r.bozza);
     b.textContent = r && r.bozza ? (ro ? 'Vedi bozza modifiche' : 'Modifiche temporanee · in bozza') : 'Modifiche temporanee';
   }
@@ -5648,8 +5681,8 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   function openIt() {
     const r = liveIf(); if (!r) return;
     itRec = r; itBusy = false;
-    $('#itNome').value = bzNome(r); $('#itNome').disabled = !state.canWrite;
-    const ro = !state.canWrite, bz = r.bozza && r.bozza.val ? r.bozza.val : null;
+    $('#itNome').value = bzNome(r); $('#itNome').disabled = !CW('if');
+    const ro = !CW('if'), bz = r.bozza && r.bozza.val ? r.bozza.val : null;
     $('#itTitle').textContent = 'Interfalde · ' + robotName(r.robot) + (stLabel(r.stazione) ? ' · ' + stLabel(r.stazione) : '') + ' · modifiche temporanee';
     IF_KEYS.forEach(f => {
       $('#ic-' + f.k).textContent = itShow(f, itCur(r, f.k));
@@ -5674,7 +5707,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   dlgIt.addEventListener('close', () => { itRec = null; refreshTpIf(); });
   $('#frmIt').addEventListener('submit', async e => {
     e.preventDefault();
-    if (itBusy || !state.canWrite || !itRec) return;
+    if (itBusy || !CW('if') || !itRec) return;
     if (!db) { showErrIt('Dati non disponibili in questa vista.'); return; }
     if (!itDiffs().length) { showErrIt('Nessun valore diverso dall\'attuale: modifica almeno un valore a destra' + (itRec.bozza ? ', oppure scarta la bozza.' : '.')); return; }
     const val = {}; IF_KEYS.forEach(f => { val[f.k] = $('#it-' + f.k).value.trim(); });
@@ -5744,7 +5777,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   };
   $('#chipsCB').addEventListener('click', e => { if (!e.target.closest('[data-robot="temp"]')) return; robFilter.CB = robFilter.CB === 'temp' ? 'all' : 'temp'; renderBase(); });
   function openCb(rec) {
-    const ro = !state.canWrite;
+    const ro = !CW('cb');
     if (!rec && ro) return;
     editingCb = rec || null;
     const sel = $('#cb-robot');
@@ -5788,7 +5821,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   });
   $('#frmCb').addEventListener('submit', async e => {
     e.preventDefault();
-    if (savingCb || !state.canWrite) return;
+    if (savingCb || !CW('cb')) return;
     if (!db) { showErrCb('Dati non disponibili in questa vista.'); return; }
     $('#errCb').hidden = true;
     const rob = $('#cb-robot').value;
@@ -5822,7 +5855,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   const liveCb = () => editingCb ? baseCfg.find(x => x.id === editingCb.id) || null : null;
   function refreshTpCb() {
     const b = $('#btnTpCb'); if (!b) return;
-    const r = liveCb(), ro = !state.canWrite;
+    const r = liveCb(), ro = !CW('cb');
     b.hidden = !r || (ro && !r.bozza);
     b.textContent = r && r.bozza ? (ro ? 'Vedi bozza modifiche' : 'Modifiche temporanee · in bozza') : 'Modifiche temporanee';
   }
@@ -5836,8 +5869,8 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   function openCt() {
     const r = liveCb(); if (!r) return;
     ctRec = r; ctBusy = false;
-    $('#ctNome').value = bzNome(r); $('#ctNome').disabled = !state.canWrite;
-    const ro = !state.canWrite, bz = r.bozza && r.bozza.val ? r.bozza.val : null;
+    $('#ctNome').value = bzNome(r); $('#ctNome').disabled = !CW('cb');
+    const ro = !CW('cb'), bz = r.bozza && r.bozza.val ? r.bozza.val : null;
     $('#ctTitle').textContent = 'Configurazione base · ' + robotName(r.robot) + ' · modifiche temporanee';
     CB_KEYS.forEach(f => {
       $('#cc-' + f.k).textContent = ctShow(f, cbV(r, f.k));
@@ -5862,7 +5895,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   dlgCt.addEventListener('close', () => { ctRec = null; refreshTpCb(); });
   $('#frmCt').addEventListener('submit', async e => {
     e.preventDefault();
-    if (ctBusy || !state.canWrite || !ctRec) return;
+    if (ctBusy || !CW('cb') || !ctRec) return;
     if (!db) { showErrCt('Dati non disponibili in questa vista.'); return; }
     if (!ctDiffs().length) { showErrCt('Nessun valore diverso dall\'attuale: modifica almeno un valore a destra' + (ctRec.bozza ? ', oppure scarta la bozza.' : '.')); return; }
     const val = {}; CB_KEYS.forEach(f => { val[f.k] = $('#ct-' + f.k).value.trim(); });
@@ -5947,7 +5980,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     else if ((r.prova || []).length) o.push((r.esito === 'no' ? 'Ci ha provato: ' : 'Ci prova: ') + j(r.prova));
     return o.join(' · '); };
   function izPplRender(k) {
-    const ro = !state.canWrite, all = izNames();
+    const ro = !CW('iz'), all = izNames();
     ['segn', 'chi'].forEach(g => {
       const box = $('#' + k + (g === 'segn' ? 'Segn' : 'Chi')); if (!box) return;
       const sel = izPpl[k][g], low = sel.map(x => x.toLowerCase()), list = sel.slice(), dl = 'izDl' + k + g;
@@ -5963,7 +5996,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     const addName = () => { const i = box.querySelector('.iz-pp-add input'); const n = String(i.value || '').trim().replace(/\s+/g, ' ').slice(0, 30); if (!n) { i.focus(); return; }
       if (!izPpl[k][g].some(x => x.toLowerCase() === n.toLowerCase())) izPpl[k][g].push(n); i.value = ''; i.closest('.iz-pp-add').hidden = true; izPplRender(k); };
     box.addEventListener('click', e => {
-      if (!state.canWrite) return;
+      if (!CW('iz')) return;
       const b = e.target.closest('[data-pp]'); if (b) { const n = b.dataset.pp, L = izPpl[k][g], i = L.findIndex(x => x.toLowerCase() === n.toLowerCase()); if (i < 0) L.push(n); else L.splice(i, 1); izPplRender(k); return; }
       if (e.target.closest('[data-ppadd]')) { const a = box.querySelector('.iz-pp-add'); a.hidden = !a.hidden; if (!a.hidden) a.querySelector('input').focus(); return; }
       if (e.target.closest('[data-ppok]')) addName();
@@ -5975,7 +6008,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   let izPBusy = 0;
   const IZ_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
   function izPhRender(k) {
-    const P = izP[k], ro = !state.canWrite;
+    const P = izP[k], ro = !CW('iz');
     $('#' + k + 'Ths').innerHTML = P.foto.map((f, i) => '<span class="nt-th" data-i="' + i + '"><img alt="" src="' + (f.url || RMP_BLOB + f.id) + '">' + (ro ? '' : '<button type="button" class="x" data-izprm="' + i + '" aria-label="Togli foto" title="Togli foto">' + IZ_X + '</button>') + '</span>').join('');
     const b = $('#' + k + 'CamF'); b.hidden = ro || !assets; b.disabled = P.foto.length >= IZ_MAXF || izPBusy > 0;
     b.closest('.iz-cam').previousElementSibling.hidden = ro && !P.foto.length; b.closest('.iz-cam').hidden = b.hidden;
@@ -6011,7 +6044,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   });
   /* dopo «Salva» in una configurazione cambiata: chiede se è per un problema */
   function izOnSaved(c, rid, prev, doc) {
-    if (izMute || !IZ_COLLS[c] || !prev || !doc || !state.canWrite || !db) return;
+    if (izMute || !IZ_COLLS[c] || !prev || !doc || !CW('iz') || !db) return;
     const ch = izDiff(c, prev, doc); if (!ch.length) return;
     izAsk = { c, rid, ch, paths: izPaths(prev, doc), dove: izDove(c, doc), robot: doc.robot || '', zona: izZoneOf(c, doc) };
     setTimeout(() => {
@@ -6080,7 +6113,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   $('#izlist').addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; if (e.target.closest('[data-izview]')) return; const r = e.target.closest('.iz-r'); if (!r) return; e.preventDefault(); r.click(); });
   /* finestra */
   function izManRender() {
-    const box = $('#izChg'), ro = !state.canWrite;
+    const box = $('#izChg'), ro = !CW('iz');
     if (editingIz && (editingIz.paths || []).length) { box.innerHTML = izChgHTML(editingIz.ch) + '<p class="hint">Valori presi da soli dalla configurazione salvata.</p>'; return; }
     box.innerHTML = (izMan.length ? izMan.map((m, i) => '<div class="iz-man" data-i="' + i + '"><input data-k="l" placeholder="Parametro" value="' + esc(m.l) + '"' + (ro ? ' disabled' : '') + '><input data-k="a" placeholder="Prima" value="' + esc(m.a) + '"' + (ro ? ' disabled' : '') + '><input data-k="b" placeholder="Dopo" value="' + esc(m.b) + '"' + (ro ? ' disabled' : '') + '>' + (ro ? '' : '<button type="button" class="icon" data-izdel aria-label="Togli questa riga" title="Togli questa riga"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>') + '</div>').join('') : '<p class="hint">Nessuna modifica scritta.</p>') +
       (ro ? '' : '<div><button type="button" class="btn small" id="izAdd">Aggiungi una modifica</button></div>');
@@ -6090,17 +6123,17 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     if (e.target.closest('#izAdd')) { izMan.push({ l: '', a: '', b: '' }); izManRender(); const L = $$('#izChg .iz-man input[data-k="l"]'); if (L.length) L[L.length - 1].focus(); return; }
     const d = e.target.closest('[data-izdel]'); if (d) { izMan.splice(+d.closest('.iz-man').dataset.i, 1); izManRender(); }
   });
-  $('#izEs').addEventListener('click', e => { const b = e.target.closest('[data-es]'); if (!b || !state.canWrite) return; $$('#izEs [data-es]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); izChiLab('iz'); });
+  $('#izEs').addEventListener('click', e => { const b = e.target.closest('[data-es]'); if (!b || !CW('iz')) return; $$('#izEs [data-es]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); izChiLab('iz'); });
   const izTarget = r => r && r.coll && IZ_COLLS[r.coll] && r.docId ? (r.coll === 'config' ? state.items : HS_COLL[r.coll].list()).find(x => x.id === r.docId) || null : null;
   function izRestUi() {
     const r = editingIz, b = $('#izRest'), h = $('#izRestH');
-    const can = !!(r && (r.paths || []).length && state.canWrite && !r.restoredAt);
+    const can = !!(r && (r.paths || []).length && CW('iz') && !r.restoredAt);
     b.hidden = !can; h.hidden = true;
     if (r && r.restoredAt) { h.hidden = false; h.textContent = 'Valori rimessi com\'erano il ' + fmtDT(r.restoredAt) + '.'; }
     else if (can && !izTarget(r)) { b.hidden = true; h.hidden = false; h.textContent = 'La configurazione di questo intervento non c\'è più: non si può rimettere com\'era.'; }
   }
   function openIz(rec) {
-    const ro = !state.canWrite; if (!rec && ro) return;
+    const ro = !CW('iz'); if (!rec && ro) return;
     editingIz = rec || null; izBusy = false;
     $('#izTitle').textContent = rec ? 'Intervento' : 'Nuovo intervento';
     $('#izMeta').textContent = rec ? fmtDT(rec.at) + ' · ' + izWhere(rec) : 'Scrivi il problema e cosa hai cambiato.';
@@ -6144,7 +6177,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     } catch (err) { izBusy = false; $('#confirmBarIz').hidden = true; $('#footIz').hidden = false; showErrIz(err && err.message && !err.code ? err.message : dbMessage(err)); }
   });
   $('#frmIz').addEventListener('submit', async e => {
-    e.preventDefault(); if (izBusy || izPBusy || !state.canWrite) return;
+    e.preventDefault(); if (izBusy || izPBusy || !CW('iz')) return;
     if (!db) { showErrIz('Dati non disponibili in questa vista.'); return; }
     const prob = $('#izProb').value.trim(); if (!prob) { showErrIz('Scrivi in una riga qual è il problema.'); $('#izProb').focus(); return; }
     const now = new Date().toISOString(), r = editingIz, auto = !!(r && (r.paths || []).length);
@@ -6259,7 +6292,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   }
 
   function asFill(rid) {
-    const ro = !state.canWrite;
+    const ro = !CW('as');
     const r = assi.find(x => x.robot === rid) || null;
     editingAs = r;
     AX.forEach(a => AS_KEYS.forEach(f => { $('#as-' + a + '-' + f.k).value = r && r.assi && r.assi[a] ? (r.assi[a][f.k] || '') : ''; }));
@@ -6410,7 +6443,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   $('#asBody').addEventListener('input', e => { if (e.target.classList) e.target.classList.remove('imp'); });
 
   function openAs(rid) {
-    const ro = !state.canWrite;
+    const ro = !CW('as');
     if (!rid && ro) return;
     $('#as-robot').innerHTML = ROBOT_IDS.map(id => '<option value="' + id + '">' + esc(robotName(id)) + '</option>').join('');
     const free = ROBOT_IDS.find(id => !assi.some(x => x.robot === id));
@@ -6471,7 +6504,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   const liveAs = () => editingAs ? assi.find(x => x.id === editingAs.id) || null : null;
   function refreshTpAs() {
     const b = $('#btnTpAs'); if (!b) return;
-    const r = liveAs(), ro = !state.canWrite;
+    const r = liveAs(), ro = !CW('as');
     b.hidden = !r || (ro && !r.bozza);
     b.textContent = r && r.bozza ? (ro ? 'Vedi bozza modifiche' : 'Modifiche temporanee · in bozza') : 'Modifiche temporanee';
   }
@@ -6494,8 +6527,8 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   function openAt() {
     const r = liveAs(); if (!r) return;
     atRec = r; atBusy = false;
-    $('#atNome').value = bzNome(r); $('#atNome').disabled = !state.canWrite;
-    const ro = !state.canWrite, bz = r.bozza && r.bozza.val ? r.bozza.val : null;
+    $('#atNome').value = bzNome(r); $('#atNome').disabled = !CW('as');
+    const ro = !CW('as'), bz = r.bozza && r.bozza.val ? r.bozza.val : null;
     $('#atTitle').textContent = 'Assi · ' + robotName(r.robot) + ' · modifiche temporanee';
     AX.forEach(a => AS_KEYS.forEach(f => {
       const c = atCur(r, a, f.k), i = $('#at-' + a + '-' + f.k);
@@ -6518,7 +6551,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   const atVals = () => { const v = {}; AX.forEach(a => { v[a] = {}; AS_KEYS.forEach(f => { v[a][f.k] = $('#at-' + a + '-' + f.k).value.trim(); }); }); return v; };
   $('#frmAt').addEventListener('submit', async e => {
     e.preventDefault();
-    if (atBusy || !state.canWrite || !atRec) return;
+    if (atBusy || !CW('as') || !atRec) return;
     if (!db) { showErrAt('Dati non disponibili in questa vista.'); return; }
     if (!atDiffs().length) { showErrAt('Nessun valore diverso dall\'attuale: modifica almeno un valore a destra' + (atRec.bozza ? ', oppure scarta la bozza.' : '.')); return; }
     atBusy = true; $('#btnSaveAt').disabled = true; $('#btnSaveAt').textContent = 'Salvataggio…';
@@ -6554,7 +6587,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
 
   $('#frmAs').addEventListener('submit', async e => {
     e.preventDefault();
-    if (savingAs || !state.canWrite) return;
+    if (savingAs || !CW('as')) return;
     if (!db) { showErrAs('Dati non disponibili in questa vista.'); return; }
     $('#errAs').hidden = true;
     const now = new Date().toISOString();
@@ -6728,7 +6761,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   const liveDo = () => editingDo ? dorsale.find(x => x.id === editingDo.id) || null : null;
   function refreshTpBtn() {
     const b = $('#btnTpDo'); if (!b) return;
-    const r = liveDo(), ro = !state.canWrite;
+    const r = liveDo(), ro = !CW('do');
     b.hidden = !r || (ro && !r.bozza);
     b.textContent = r && r.bozza ? (ro ? 'Vedi bozza modifiche' : 'Modifiche temporanee · in bozza') : 'Modifiche temporanee';
   }
@@ -6742,8 +6775,8 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   function openTp() {
     const r = liveDo(); if (!r) return;
     tpRec = r; tpBusy = false;
-    $('#tpNome').value = bzNome(r); $('#tpNome').disabled = !state.canWrite;
-    const ro = !state.canWrite, bz = r.bozza && r.bozza.val ? r.bozza.val : null;
+    $('#tpNome').value = bzNome(r); $('#tpNome').disabled = !CW('do');
+    const ro = !CW('do'), bz = r.bozza && r.bozza.val ? r.bozza.val : null;
     $('#tpTitle').textContent = dorName(r.dorsale) + ' · modifiche temporanee';
     doApply('#tpBody', r.dorsale);
     doKeysFor(r.dorsale).forEach(f => {
@@ -6768,7 +6801,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   dlgTp.addEventListener('close', () => { tpRec = null; refreshTpBtn(); });
   $('#frmTp').addEventListener('submit', async e => {
     e.preventDefault();
-    if (tpBusy || !state.canWrite || !tpRec) return;
+    if (tpBusy || !CW('do') || !tpRec) return;
     if (!db) { showErrTp('Dati non disponibili in questa vista.'); return; }
     if (!tpDiffs().length) { showErrTp('Nessun valore diverso dall\'attuale: modifica almeno un valore a destra' + (tpRec.bozza ? ', oppure scarta la bozza.' : '.')); return; }
     const val = {}; doKeysFor(tpRec.dorsale).forEach(f => { val[f.k] = $('#tp-' + f.k).value.trim(); });
@@ -6936,7 +6969,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   $('#qDO').addEventListener('input', () => { if (!$('#qDO').value.trim()) doOpen = false; renderDorsale(); });
 
   function doFill(did) {
-    const ro = !state.canWrite;
+    const ro = !CW('do');
     const r = dorsale.find(x => x.dorsale === did) || null;
     editingDo = r;
     DO_KEYS.forEach(f => { $('#do-' + f.k).value = r && r.val && r.val[f.k] != null ? r.val[f.k] : ''; });
@@ -6949,7 +6982,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     $$('#doBody .imp').forEach(x => x.classList.remove('imp')); $('#doImpMsg').textContent = ''; $('#doImp').hidden = ro || !sampleFn;
   }
   function openDo(did) {
-    const ro = !state.canWrite;
+    const ro = !CW('do');
     if (!did && ro) return;
     const free = DORS.find(d => !dorsale.some(x => x.dorsale === d.id));
     const start = did || (free ? free.id : DORS[0].id);
@@ -6989,7 +7022,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   });
   $('#frmDo').addEventListener('submit', async e => {
     e.preventDefault();
-    if (savingDo || !state.canWrite) return;
+    if (savingDo || !CW('do')) return;
     if (!db) { showErrDo('Dati non disponibili in questa vista.'); return; }
     $('#errDo').hidden = true;
     const now = new Date().toISOString();
@@ -7218,7 +7251,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     let h = '<div class="cr-h"><b>' + crRows.length + (crRows.length === 1 ? ' riga in uso letta' : ' righe in uso lette') + ' · ' + ok + ' già a posto · ' + todo.length + ' da fare</b><button type="button" class="icon" data-cr="close" aria-label="Chiudi" title="Chiudi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>';
     if (todo.length) {
       h += '<div class="cr-rows">' + todo.map((t, i) => '<div class="cr-row' + (t.dub ? ' dub' : '') + '"><div class="cr-t"><strong>' + esc(robotName(t.r.robot)) + ' · Baia ' + esc(t.r.baia) + ' · ' + esc(t.r.articolo) + (t.r.linea ? ' · Linea ' + esc(t.r.linea) : '') + '</strong><span>' + esc(t.why) + '</span></div>' +
-        (t.kind === 'open' ? '<button type="button" class="btn small" data-cr="open" data-i="' + i + '">Apri</button>' : t.kind === 'chk' ? '<span class="cr-bt"><button type="button" class="btn small" data-cr="open" data-i="' + i + '">Apri quella registrata</button>' + (state.canWrite ? '<button type="button" class="btn small" data-cr="new" data-i="' + i + '">Crea comunque</button>' : '') + '</span>' : (state.canWrite ? '<button type="button" class="btn small' + (t.dub ? '' : ' primary') + '" data-cr="new" data-i="' + i + '">Crea configurazione</button>' : '')) + '</div>').join('') + '</div>';
+        (t.kind === 'open' ? '<button type="button" class="btn small" data-cr="open" data-i="' + i + '">Apri</button>' : t.kind === 'chk' ? '<span class="cr-bt"><button type="button" class="btn small" data-cr="open" data-i="' + i + '">Apri quella registrata</button>' + (CW('art') ? '<button type="button" class="btn small" data-cr="new" data-i="' + i + '">Crea comunque</button>' : '') + '</span>' : (CW('art') ? '<button type="button" class="btn small' + (t.dub ? '' : ' primary') + '" data-cr="new" data-i="' + i + '">Crea configurazione</button>' : '')) + '</div>').join('') + '</div>';
     } else h += '<div class="cr-ok">Tutto quello che sta andando in linea risulta già registrato.</div>';
     h += '<details><summary>Righe lette dalla foto (' + crRows.length + ')</summary><div>' + crRows.map(r => esc(robotName(r.robot)) + ' · baia ' + esc(r.baia) + ' · ' + esc(r.articolo) + ' · linea ' + esc(r.linea || '—') + (r.dub ? ' · <b class="cr-dub">da verificare</b>' : '')).join('<br>') + '</div></details>';
     if (crWsHit.length) h += cxAlert(crWsHit.length + (crWsHit.length === 1 ? ' bancale da prendere ora' : ' bancali da prendere ora') + ' in Lavori settimanali', cxWsItems(crRows), 'ws', 'Vai a Lavori settimanali');
@@ -7388,12 +7421,12 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     const live = (!r.done && !r.missed && mode !== 'hist') ? wsPos(wsCr && wsCr.rows, r.articolo) : [], isNew = live.length && wsCr && wsCr.prevRows && !wsPos(wsCr.prevRows, r.articolo).length;
     const wsI = (n, t, extra) => '<button type="button" class="btn small ws-ic ' + ({ ok: 'ok', found: 'fd', nf: 'nf', del: 'ko', undo: 'neu', bell: 'pm', ex: 'neu', ne: 'ko', nt: 'neu' })[n] + '" ' + extra + ' aria-label="' + t + '" title="' + t + '"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + WS_IC[n] + '</svg></button>';
     const pmB = (mode !== 'hist' && state.own && db && meId ? wsI('bell', 'Aggiungi promemoria', 'data-wspm') : '') + (mode !== 'hist' ? wsI('ex', 'Esporta o copia questo lavoro', 'data-wsrx') : '');
-    const bt = !(state.canWrite && mode !== 'hist') ? (pmB ? '<span class="ws-bt">' + pmB + '</span>' : '') : '<span class="ws-bt">' + pmB + (r.done ? wsI('undo', 'Annulla', 'data-wsundo') : r.missed ? wsI('ok', 'Eseguito', 'data-wsok') + wsI(r.nf ? 'found' : 'undo', r.nf ? 'Ritrovato' : 'Rimetti da eseguire', 'data-wsundo') : wsI('ok', 'Eseguito', 'data-wsok') + wsI('nf', 'Non trovato', 'data-wsnf') + wsI('ne', 'Non eseguito (con il motivo)', 'data-wsne')) + wsI('nt', r.nota ? 'Cambia la nota' : 'Aggiungi una nota', 'data-wsnt') + wsI('del', 'Elimina riga', 'data-wsdel') + '</span>';
+    const bt = !(CW('ws') && mode !== 'hist') ? (pmB ? '<span class="ws-bt">' + pmB + '</span>' : '') : '<span class="ws-bt">' + pmB + (r.done ? wsI('undo', 'Annulla', 'data-wsundo') : r.missed ? wsI('ok', 'Eseguito', 'data-wsok') + wsI(r.nf ? 'found' : 'undo', r.nf ? 'Ritrovato' : 'Rimetti da eseguire', 'data-wsundo') : wsI('ok', 'Eseguito', 'data-wsok') + wsI('nf', 'Non trovato', 'data-wsnf') + wsI('ne', 'Non eseguito (con il motivo)', 'data-wsne')) + wsI('nt', r.nota ? 'Cambia la nota' : 'Aggiungi una nota', 'data-wsnt') + wsI('del', 'Elimina riga', 'data-wsdel') + '</span>';
     return '<div class="ws-it' + (live.length ? ' live' : '') + '" data-id="' + esc(r.id) + '"><div class="ws-tx">' + (r.missed && !r.done && mode !== 'hist' ? '<span class="ws-live ws-miss">' + (r.ne ? 'Non eseguito' + (r.neAt ? ' · ' + esc(fmtDT(r.neAt)) : '') : r.nf ? 'Non trovato' + (r.nfAt ? ' · ' + esc(fmtDT(r.nfAt)) : '') + (r.vano ? ' · cercato in ' + esc(r.vano) : '') : 'Non eseguito · produzione finita') + '</span>' : '') + (!r.missed && !r.done && r.nfWas && mode !== 'hist' ? '<span class="ws-live ws-miss">Già cercato e non trovato il ' + esc(fmtDT(r.nfWas)) + '</span>' : '') + (live.length ? '<span class="ws-live">In produzione ora · ' + esc(wsWhere(live)) + (isNew ? ' · nuovo' : '') + '</span>' : '') + '<b>' + esc(r.articolo || '—') + (r.descrizione ? ' · ' + esc(r.descrizione) : '') + '</b><small>' +
       (r.op ? esc(/^OP/i.test(r.op) ? r.op : 'OP ' + r.op) + ' · ' : '') + (r.data ? 'produzione ' + esc(r.data) + ' · ' : '') + 'UDC <b>' + esc(r.udc || '—') + '</b> · qta ' + esc(r.qta == null || r.qta === '' ? '—' : r.qta) + ' · vano <span class="ws-vano">' + esc(r.vano || '—') + '</span>' +
       (r.done && r.doneAt ? ' · eseguito ' + esc(fmtDT(r.doneAt)) : '') + (mode === 'hist' && r.missed && !r.done ? ' · ' + (r.ne ? 'non eseguito' : r.nf ? 'non trovato' : 'produzione finita') : '') + '</small>' +
-      (r.nota && !(r.nf && r.missed && !r.done && mode !== 'hist' && state.canWrite) ? '<small class="ws-note-t"><b>Nota:</b> ' + esc(r.nota) + '</small>' : '') +
-      '</div>' + bt + (r.nf && r.missed && !r.done && mode !== 'hist' && state.canWrite ? '<input type="text" class="ws-note" data-wsnote maxlength="160" placeholder="Nota (facoltativa)" aria-label="Nota" value="' + esc(r.nota || '') + '">' : '') + '</div>';
+      (r.nota && !(r.nf && r.missed && !r.done && mode !== 'hist' && CW('ws')) ? '<small class="ws-note-t"><b>Nota:</b> ' + esc(r.nota) + '</small>' : '') +
+      '</div>' + bt + (r.nf && r.missed && !r.done && mode !== 'hist' && CW('ws') ? '<input type="text" class="ws-note" data-wsnote maxlength="160" placeholder="Nota (facoltativa)" aria-label="Nota" value="' + esc(r.nota || '') + '">' : '') + '</div>';
   }
   let wsAccPre = null;
   function renderWs() {
@@ -7413,7 +7446,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     const ord = (a, b) => lv(a) - lv(b) || (a.vano || '').localeCompare(b.vano || '') || (a.op || '').localeCompare(b.op || '');
     $('#wsWeek').textContent = cur ? wsLabel(cur) : 'Nessun foglio: fotografa il foglio';
     $('#wsHs').hidden = !db; $('#wsEx').hidden = !(db && downloads);
-    $('#wsCam').hidden = $('#wsCr').hidden = true; $('#wsAdd').hidden = !(db && state.canWrite); $$('[data-wsadd2]').forEach(b => { b.hidden = !sampleFn; }); $('#wsAdd').disabled = wsBusy;
+    $('#wsCam').hidden = $('#wsCr').hidden = true; $('#wsAdd').hidden = !(db && CW('ws')); $$('[data-wsadd2]').forEach(b => { b.hidden = !sampleFn; }); $('#wsAdd').disabled = wsBusy;
     $('#wsMissBox').hidden = !miss.length; $('#wsN5').textContent = miss.length + (miss.length === 1 ? ' non eseguito' : ' non eseguiti'); $('#wsN5').classList.toggle('late', !!miss.length);
     $('#wsMiss').innerHTML = miss.sort(ord).map(r => wsItem(r)).join('');
     $('#wsN1').textContent = todo.length + ' da eseguire'; $('#wsN2').textContent = done.length + (done.length === 1 ? ' eseguito' : ' eseguiti');
@@ -7440,8 +7473,8 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   function wsFpRender() {
     const acc = $('#wsFpAcc'); if (!acc) return;
     const rows = (wsFp && wsFp.rows) || [];
-    acc.hidden = !(rows.length || (db && state.canWrite && sampleFn));
-    $('#wsFpBt').hidden = !(db && state.canWrite && sampleFn); $('#wsFpNew').hidden = !rows.length; $('#wsFpMore').disabled = $('#wsFpNew').disabled = wsFpBusy;
+    acc.hidden = !(rows.length || (db && CW('ws') && sampleFn));
+    $('#wsFpBt').hidden = !(db && CW('ws') && sampleFn); $('#wsFpNew').hidden = !rows.length; $('#wsFpMore').disabled = $('#wsFpNew').disabled = wsFpBusy;
     const cur = wsCur(), jobs = wsList.filter(r => r.week === cur && !r.done);
     const prod = [], comp = [], oth = [];
     rows.forEach(r => {
@@ -7535,7 +7568,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   };
   const ivMovLine = (m, withUdc) => '<div class="iv-hl"><span>' + esc(fmtDT(m.at)) + (withUdc ? ' · ' + esc(IV_SEZ[m.sezione] || 'Tecnoferrari') + ' · UDC <b>' + esc(m.udc || '—') + '</b>' + (m.articolo ? ' · ' + esc(m.articolo) : '') : '') + '</span><span>' + ivMovTxt(m) + (m.byName ? ' · ' + esc(m.byName) : '') + '</span></div>';
   function ivItem(r) {
-    const w = state.canWrite, open = ivOpen.has(r.id), mv = ivMov.filter(m => m.udc === r.udc);
+    const w = CW('iv'), open = ivOpen.has(r.id), mv = ivMov.filter(m => m.udc === r.udc);
     const bt = '<span class="ws-bt">' + (w ? wsB('edit', 'Modifica', 'data-ivedit') : '') + wsB('hist', 'Cronologia UDC', 'data-ivhist', 'neu') + (state.own && db && meId ? wsB('bell', 'Aggiungi promemoria', 'data-ivpm', 'pm') : '') + (w ? wsB('del', 'Elimina', 'data-ivdel', 'ko') : '') + '</span>';
     return '<div class="ws-it" data-id="' + esc(r.id) + '"><div class="ws-tx"><b>UDC ' + esc(r.udc || '—') + (r.articolo ? ' · ' + esc(r.articolo) : '') + '</b><small>' + (r.descrizione ? esc(r.descrizione) + ' · ' : '') + 'qta <b class="ws-vano">' + esc(r.qta == null ? '—' : r.qta) + '</b> · vano <b class="ws-vano">' + esc(r.vano || '—') + '</b>' + (r.commessa ? ' · commessa <b class="ws-vano">' + esc(r.commessa) + '</b>' : '') + (r.updatedAt ? ' · agg. ' + esc(fmtDT(r.updatedAt)) : '') + '</small>' + (r.nota ? '<small class="ws-note-t"><b>Nota:</b> ' + esc(r.nota) + '</small>' : '') + '</div>' + bt +
       (open ? '<div class="iv-hl-w" style="flex:1 1 100%">' + (mv.length ? mv.slice(0, 40).map(m => ivMovLine(m, false)).join('') : '<div class="iv-hl">Nessun movimento registrato.</div>') + '</div>' : '') + '</div>';
@@ -7552,7 +7585,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       const ivEl = $('#ivL-' + k); ivEl.innerHTML = mine.length ? mine.map(ivItem).join('') : has ? '<p class="pempty">Nessun UDC corrisponde alla ricerca.</p>' : ''; ivEl.hidden = !has;
     });
     if (!ivQ.trim()) ivPre = null;
-    $('#ivAdd').hidden = !state.canWrite; $('#ivCam').hidden = !state.canWrite;
+    $('#ivAdd').hidden = !CW('iv'); $('#ivCam').hidden = !CW('iv');
     try { cnRenderAll(); } catch (e) { /* conteggi non ancora pronti */ }
     if (!$('#ivHsP').hidden) {
       const all = ivMov.slice(0, 120);
@@ -7578,7 +7611,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     await db.collection('inventario_mov').doc().set(Object.assign({ sezione: ivSezOf(r), udc: r.udc, articolo: r.articolo || '', at: new Date().toISOString(), by: meId || null }, extra));
   }
   async function ivSave() {
-    if (ivBusy || !state.canWrite) return;
+    if (ivBusy || !CW('iv')) return;
     const sez = $('#ivSez').value, udc = $('#ivUdc').value.trim(), art = $('#ivArt').value.trim(), des = $('#ivDes').value.trim(), vano = $('#ivVano').value.trim(), commessa = $('#ivComm').value.trim(), nota = $('#ivNota').value.trim(), qraw = $('#ivQta').value.trim();
     if (!udc) { ivMsg('Scrivi il codice UDC.', true); return; }
     if (qraw === '' || !isFinite(Number(qraw.replace(',', '.'))) || Number(qraw.replace(',', '.')) < 0) { ivMsg('Scrivi la quantità (un numero, anche 0).', true); return; }
@@ -7644,7 +7677,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       ivPh.map((r, i) => { const ex = ivList.find(x => x.udc === r.udc); return '<label class="ex-i"><input type="checkbox" data-ivpr="' + i + '"' + (r.on ? ' checked' : '') + '><span class="t">UDC ' + esc(r.udc) + (r.vano ? ' · ' + esc(r.vano) : '') + '</span><span class="s">' + esc([r.art, r.desc, r.q ? r.q + ' pz' : 'quantità non letta', r.comm ? 'commessa ' + r.comm : ''].filter(Boolean).join(' · ')) + (ex ? ' · <em>già in ' + esc(IV_SEZ[ivSezOf(ex)]) + ': aggiorna</em>' : '') + '</span></label>'; }).join('');
     $('#ivPhOk').disabled = !on || ivPhBusy;
   }
-  $('#ivCam').addEventListener('click', () => { if (!ivPhBusy && state.canWrite) $('#ivCamFile').click(); });
+  $('#ivCam').addEventListener('click', () => { if (!ivPhBusy && CW('iv')) $('#ivCamFile').click(); });
   $('#ivCamFile').addEventListener('change', async e => {
     const f = (e.target.files || [])[0]; e.target.value = ''; if (!f || !sampleFn || ivPhBusy) return;
     ivPhBusy = true; $('#ivCam').disabled = true; ivMsg('Sto leggendo UDC, articolo, quantità, vano e commessa dal foglio…');
@@ -7661,7 +7694,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   });
   $('#ivPhX').addEventListener('click', () => $('#dlgIvPh').close());
   $('#ivPhOk').addEventListener('click', async () => {
-    const sel = ivPh.filter(r => r.on); if (!sel.length || ivPhBusy || !state.canWrite) return;
+    const sel = ivPh.filter(r => r.on); if (!sel.length || ivPhBusy || !CW('iv')) return;
     ivPhBusy = true; ivPhRender(); const sez = $('#ivPhSez').value; let nw = 0, up = 0, noq = 0;
     try {
       for (const r of sel) {
@@ -7725,7 +7758,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     return { line, miss, ok, man: !pg.length || !!c.totMan };
   }
   function cnShell(c) {
-    const w = state.canWrite && !!db, op = x => cnOpenS.has(c.id + x) ? ' open' : '';
+    const w = CW('iv') && !!db, op = x => cnOpenS.has(c.id + x) ? ' open' : '';
     const sub = (k, lab) => '<details class="gd cn-sub" data-cns="' + k + '"' + op(':' + k) + '><summary>' + cnIco(CN_IC[k]) + '<span>' + lab + '</span></summary><div class="gd-b"><div class="cn-l" data-cnl="' + k + '"></div></div></details>';
     return '<details class="gd cn-d" data-cnid="' + esc(c.id) + '"' + op('') + '><summary>' + cnIco(CN_IC.cnt) + '<span data-cntit></span></summary><div class="gd-b cn-body">' +
       '<div class="cn-top"><span class="cn-sum" data-cnsum></span><span class="ws-bt">' +
@@ -7738,7 +7771,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   }
   function cnRenderSez(k) {
     const host = $('#cnS-' + k); if (!host) return;
-    const w = state.canWrite && !!db, fd = cnDir.f === 'desc', ls = cnList.filter(c => cnSezOf(c) === k).sort((a, b) => cnDay(b).localeCompare(cnDay(a)) || (fd ? cnNum(b) - cnNum(a) : cnNum(a) - cnNum(b)) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    const w = CW('iv') && !!db, fd = cnDir.f === 'desc', ls = cnList.filter(c => cnSezOf(c) === k).sort((a, b) => cnDay(b).localeCompare(cnDay(a)) || (fd ? cnNum(b) - cnNum(a) : cnNum(a) - cnNum(b)) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
     const sig = ls.map(c => c.id).join(',') + '|' + w + '|' + !!sampleFn + '|' + fd;
     if (host._sig !== sig) {
       host._sig = sig;
@@ -7755,7 +7788,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   function cnFillC(c) {
     const d = cnD(c.id); if (!d) { cnRenderSez(cnSezOf(c)); return; }
     cnPhDraw(c);
-    const w = state.canWrite && !!db, n = cnCnt(c), q = String(cnQs[c.id] || '').trim().toLowerCase();
+    const w = CW('iv') && !!db, n = cnCnt(c), q = String(cnQs[c.id] || '').trim().toLowerCase();
     d.querySelector('[data-cntit]').textContent = cnTit(c);
     d.querySelector('[data-cnsum]').textContent = cnSum(c) + (c.foto ? ' · ' + c.foto + ' foto' : '');
     d.querySelector('[data-cnprog]').innerHTML = cnProg(c);
@@ -7800,7 +7833,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     cnChain = cnChain.then(() => db.collection('conteggi').doc(c.id).update({ righe, updatedAt: c.updatedAt, updatedBy: meId || null })).catch(err => { const t = cnErrTxt(err); cnSay(c, t); toast(t); });
   }
   async function cnRead(files) {
-    if (cnBusy || !sampleFn || !db || !state.canWrite) return;
+    if (cnBusy || !sampleFn || !db || !CW('iv')) return;
     cnBusy = true;
     let c = cnAddTo ? cnMut(cnList.find(x => x.id === cnAddTo)) : null; cnAddTo = null;
     const d0 = new Date(), oggi = String(d0.getDate()).padStart(2, '0') + '/' + String(d0.getMonth() + 1).padStart(2, '0') + '/' + d0.getFullYear();
@@ -7870,7 +7903,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       const dy = sm.getBoundingClientRect().top - y0; if (Math.abs(dy) > 1) window.scrollBy(0, dy); } }, true);
   $('#ivSecs').addEventListener('input', e => { const qi = e.target.closest('[data-cnq]'); if (!qi) return; const id = qi.closest('details.cn-d').dataset.cnid, c = cnById(id); cnQs[id] = qi.value; if (c) cnFillC(c); });
   $('#ivSecs').addEventListener('change', e => {
-    if (!e.target.matches('[data-cntot]')) return; const c = cnMut(cnById(e.target.closest('details.cn-d').dataset.cnid)); if (!c || !state.canWrite) return;
+    if (!e.target.matches('[data-cntot]')) return; const c = cnMut(cnById(e.target.closest('details.cn-d').dataset.cnid)); if (!c || !CW('iv')) return;
     const n = parseInt(e.target.value, 10); c.tot = n > 0 ? n : null; c.totMan = !!c.tot; e.target.blur(); cnFillC(c);
     cnChain = cnChain.then(() => db.collection('conteggi').doc(c.id).update({ tot: c.tot, totMan: c.totMan, updatedAt: new Date().toISOString() })).catch(err => { const t = cnErrTxt(err); cnSay(c, t); toast(t); });
   });
@@ -7886,7 +7919,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     const dl = t.closest('[data-cndel]'); if (dl) { if (!delSure(dl)) return; try { await db.collection('conteggi').doc(c.id).delete(); cnList = cnList.filter(x => x.id !== c.id); cnRenderSez(cnSezOf(c)); toast('Conteggio eliminato.'); } catch (err) { cnSay(c, cnErrTxt(err)); } return; }
     const vw = t.closest('[data-cnview]'); if (vw) { cnDir.v = vw.dataset.cnview; try { localStorage.setItem('rmp-cn-ord', JSON.stringify(cnDir)); } catch (e) { /* ok */ } cnList.forEach(x => { if (cnD(x.id)) cnFillC(x); }); return; }
     const so = t.closest('[data-cnsort]'); if (so) { const k = so.dataset.cnsort; cnDir.desc = k === cnSort ? !cnDir.desc : false; cnSort = k; cnDir.k = k; try { localStorage.setItem('rmp-cn-ord', JSON.stringify(cnDir)); } catch (e) { /* ok */ } cnList.forEach(x => { if (cnD(x.id)) cnFillC(x); }); return; }
-    if (!state.canWrite) return;
+    if (!CW('iv')) return;
     const ok = t.closest('[data-cnok]'); if (ok) { const r = c.righe[+ok.dataset.cnok]; if (!r) return; r.st = 'ok'; delete r.nc; r.at = new Date().toISOString(); r.by = meId || null; cnPut(c); toast('UDC ' + (r.udc || '') + ' spostato in A posto.'); return; }
     const nx = t.closest('[data-cnnc]'); if (nx) { const r = c.righe[+nx.dataset.cnnc]; if (!r) return; delete r.n; r.st = 'nc'; r.nc = true; r.at = new Date().toISOString(); r.by = meId || null; cnPut(c); toast('UDC ' + (r.udc || '') + ' spostato in Non contati.'); return; }
     const un = t.closest('[data-cnund]'); if (un) { const r = c.righe[+un.dataset.cnund]; if (!r) return; delete r.n; delete r.nc; r.st = ''; r.at = new Date().toISOString(); cnPut(c); toast('Rimesso da controllare.'); return; }
@@ -8176,7 +8209,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   document.addEventListener('change', e => { const t = e.target; if (t && (t.id === 'wsFile' || t.id === 'wsCrFile' || t.id === 'wsFpFile') && t.files && t.files.length && !$('#wsFormBox').hidden) wsForm(false); }, true);
   $('#wsFart').addEventListener('change', () => { const c = $('#wsFart').value.trim(); if (!c || $('#wsFdes').value.trim()) return; const k = arId(c), a = (typeof arList !== 'undefined' ? arList : []).find(x => arId(x.codice || x.id) === k), w = a ? null : wsList.find(x => arId(x.articolo) === k && x.descrizione); if (a && a.descrizione) $('#wsFdes').value = a.descrizione; else if (w) $('#wsFdes').value = w.descrizione; });
   $('#wsFSave').addEventListener('click', async () => {
-    if (wsBusy || !state.canWrite || !db) return;
+    if (wsBusy || !CW('ws') || !db) return;
     const v = k => $('#wsF' + k).value.trim(), op = v('op'), art = v('art'), udc = v('udc'), qraw = v('qta'), msg = $('#wsFMsg');
     if (!op && !art && !udc) { msg.textContent = 'Scrivi almeno OP, articolo o UDC.'; return; }
     const qn = qraw === '' ? null : Number(qraw.replace(/\./g, '').replace(',', '.')); if (qraw !== '' && !isFinite(qn)) { msg.textContent = 'La quantità deve essere un numero.'; return; }
@@ -8199,7 +8232,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     if (rxb) { const it1 = rxb.closest('.ws-it'), r1 = it1 && wsList.find(x => x.id === it1.dataset.id); if (r1) wsRowOpen(r1); return; }
     const pmb = e.target.closest('[data-wspm]');
     if (pmb) { const it0 = pmb.closest('.ws-it'), r0 = it0 && wsList.find(x => x.id === it0.dataset.id); if (r0) pmOpen('Lavori settimanali · ' + (r0.articolo || '—') + (r0.descrizione ? ' ' + r0.descrizione : '') + (r0.udc ? ' · UDC ' + r0.udc : '') + (r0.vano ? ' · vano ' + r0.vano : ''), 'Da Lavori settimanali'); return; }
-    const it = e.target.closest('.ws-it'); if (!it || !db || !state.canWrite) return;
+    const it = e.target.closest('.ws-it'); if (!it || !db || !CW('ws')) return;
     const r = wsList.find(x => x.id === it.dataset.id); if (!r) return;
     try {
       if (e.target.closest('[data-wsne]')) { wsNOpen(r, 'ne'); return; }
@@ -8289,7 +8322,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     $('#wsNin').value = r.nota || ''; $('#wsNMsg').textContent = ''; $('#wsNGo').disabled = false; $('#dlgWsN').showModal();
   }
   $('#wsNGo').addEventListener('click', async () => {
-    const r = wsN && wsList.find(x => x.id === wsN.id); if (!r || !db || !state.canWrite) return;
+    const r = wsN && wsList.find(x => x.id === wsN.id); if (!r || !db || !CW('ws')) return;
     const v = $('#wsNin').value.trim().slice(0, 160), msg = $('#wsNMsg');
     if (wsN.mode === 'ne' && !v) { msg.textContent = 'Scrivi perché non lo fate: la nota è obbligatoria.'; $('#wsNin').focus(); return; }
     $('#wsNGo').disabled = true;
@@ -8302,7 +8335,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   $('#wsNin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#wsNGo').click(); } });
   let wsNoteBusy = false;
   $('#sec-ws').addEventListener('change', async e => {
-    const inp = e.target.closest('[data-wsnote]'); if (!inp || !db || !state.canWrite || wsNoteBusy) return;
+    const inp = e.target.closest('[data-wsnote]'); if (!inp || !db || !CW('ws') || wsNoteBusy) return;
     const it = inp.closest('.ws-it'), r = it && wsList.find(x => x.id === it.dataset.id); if (!r) return;
     const v = inp.value.trim().slice(0, 160); if (v === (r.nota || '')) return;
     wsNoteBusy = true;
@@ -8995,7 +9028,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     return !old;
   }
   async function arSeed() {
-    if (arSeeded || !arReady || !db || !state.canWrite || !state.items.length) return;
+    if (arSeeded || !arReady || !db || !CW('ar') || !state.items.length) return;
     arSeeded = true;
     try {
       const m = arMap(), seen = new Set();
@@ -9017,11 +9050,11 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     const rows = q ? all.filter(a => (a.codice + ' ' + (a.descrizione || '')).toLowerCase().includes(q)) : all;
     $('#arN').textContent = q ? rows.length + ' / ' + all.length : all.length;
     arAuto(!!q || arFavOn);
-    $('#arForm').hidden = !(state.canWrite && arFormOpen); $('#arCam').hidden = !(state.canWrite && sampleFn); if ($('#arFCam')) $('#arFCam').hidden = !(state.canWrite && sampleFn); $('#arAdd').hidden = !state.canWrite;
+    $('#arForm').hidden = !(CW('ar') && arFormOpen); $('#arCam').hidden = !(CW('ar') && sampleFn); if ($('#arFCam')) $('#arFCam').hidden = !(CW('ar') && sampleFn); $('#arAdd').hidden = !CW('ar');
     if (!$('#sec-ar').classList.contains('on')) { arDirty = true; return; } /* sezione chiusa: l'elenco si costruisce quando la apri */
     arDirty = false;
     const arRow = a => '<div class="ar-it" data-id="' + esc(arId(a.codice || a.id)) + '"><div class="ar-t"><b>' + esc(a.codice || a.id) + '</b><span>' + esc(a.descrizione || '—') + '</span></div>' +
-      '<span class="ws-bt">' + wsB('fav', arFavs.includes(arId(a.codice || a.id)) ? 'Togli dai preferiti' : 'Aggiungi ai preferiti', 'data-arfav', 'fav' + (arFavs.includes(arId(a.codice || a.id)) ? ' on' : '')) + (state.canWrite ? wsB('edit', 'Modifica', 'data-aredit') + wsB('del', 'Elimina', 'data-ardel') : '') + '</span></div>';
+      '<span class="ws-bt">' + wsB('fav', arFavs.includes(arId(a.codice || a.id)) ? 'Togli dai preferiti' : 'Aggiungi ai preferiti', 'data-arfav', 'fav' + (arFavs.includes(arId(a.codice || a.id)) ? ' on' : '')) + (CW('ar') ? wsB('edit', 'Modifica', 'data-aredit') + wsB('del', 'Elimina', 'data-ardel') : '') + '</span></div>';
     const byCod = (a, b) => String(a.codice || '').localeCompare(String(b.codice || ''), 'it', { numeric: true });
     const isF = a => arFavs.includes(arId(a.codice || a.id));
     const fAll = all.filter(isF), base = arFavOn ? fAll : all, aR = rows.filter(a => !arFavOn || isF(a)).sort(byCod);
@@ -9029,11 +9062,11 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     $('#arNAll').textContent = (q ? aR.length + ' / ' + base.length : base.length) + (arFavOn ? (base.length === 1 ? ' preferito' : ' preferiti') : (base.length === 1 ? ' articolo' : ' articoli'));
     const fb = $('#arFav'), fl = arFavOn ? 'Preferiti: tocca per tornare a tutti gli articoli' : 'Preferiti: mostra solo i preferiti'; fb.setAttribute('aria-pressed', String(arFavOn)); fb.title = fl; fb.setAttribute('aria-label', fl);
     const qq = esc($('#arQ').value.trim());
-    $('#arLAll').innerHTML = aR.length ? aR.map(arRow).join('') : '<p class="pempty">' + (arFavOn && !fAll.length ? 'Ancora nessun preferito: tocca la stella su un articolo.' : q && base.length ? (arFavOn ? 'Nessun preferito per «' : 'Nessun articolo per «') + qq + '».' : (state.canWrite ? 'Ancora nessun articolo: aggiungilo con il + oppure fotografa il foglio.' : 'Ancora nessun articolo nell\'archivio.')) + '</p>';
+    $('#arLAll').innerHTML = aR.length ? aR.map(arRow).join('') : '<p class="pempty">' + (arFavOn && !fAll.length ? 'Ancora nessun preferito: tocca la stella su un articolo.' : q && base.length ? (arFavOn ? 'Nessun preferito per «' : 'Nessun articolo per «') + qq + '».' : (CW('ar') ? 'Ancora nessun articolo: aggiungilo con il + oppure fotografa il foglio.' : 'Ancora nessun articolo nell\'archivio.')) + '</p>';
   }
   function arReset() { arEdit = null; $('#arCod').value = ''; $('#arDes').value = ''; $('#arCod').disabled = false; arMode(false); $('#arCancel').hidden = false; }
   let arFormOpen = false;
-  $('#arAdd').addEventListener('click', () => { if (!state.canWrite) return; arReset(); arFormOpen = true; $('#arMsg').textContent = ''; arRender(); setTimeout(() => { try { $('#arCod').focus(); } catch (e) { /* ok */ } }, 40); });
+  $('#arAdd').addEventListener('click', () => { if (!CW('ar')) return; arReset(); arFormOpen = true; $('#arMsg').textContent = ''; arRender(); setTimeout(() => { try { $('#arCod').focus(); } catch (e) { /* ok */ } }, 40); });
   let arBusy = false;
   async function arPhoto(files) {
     if (!files.length || !sampleFn || !db || arBusy) return;
@@ -9085,7 +9118,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
       const d = prefDoc(); if (d) { try { await d.set(prefObj()); } catch (err) { /* resta su questo dispositivo */ } }
       return;
     }
-    if (!state.canWrite) return;
+    if (!CW('ar')) return;
     const a = arMap().get(it.dataset.id); if (!a) return;
     if (e.target.closest('[data-aredit]')) { arFormOpen = true; $('#arForm').hidden = false; arEdit = it.dataset.id; $('#arCod').value = a.codice || ''; $('#arCod').disabled = true; $('#arDes').value = a.descrizione || ''; arMode(true); $('#arCancel').hidden = false; $('#arMsg').textContent = ''; $('#arDes').focus(); }
     else if (e.target.closest('[data-ardel]')) {
@@ -9275,7 +9308,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
   /* ---------- novità e idee ---------- */
   /* ogni voce: [orario, testo]; l'orario è quello italiano della pubblicazione */
   const NOVITA = [
-    ['28 nov 2026', [['18:35', 'Invita un collega: dopo «Crea account» ci sono «Via email» e «Via WhatsApp», che aprono Mail o WhatsApp con il messaggio già pronto per il collega (indirizzo dell\'app, email e password); al posto di «Copia accesso».'], ['18:30', 'Invita un collega: dopo «Crea account» (o una nuova password con la chiave) c\'è «Manda per email», che apre Mail con il messaggio già pronto per il collega (indirizzo dell\'app, email e password provvisoria): tocchi solo Invia.']]],
+    ['28 nov 2026', [['18:55', 'Permessi dei colleghi: quando crei l\'account scegli «Cosa può fare» tra Consultazione, Operatore, Progettazione e Personalizzato (interruttori per ogni sezione, segnalazioni, foto e AI); nell\'elenco «Colleghi» vedi il ruolo di ognuno e con i cursori lo cambi quando vuoi. Il collega vede in alto cosa può modificare.'], ['18:35', 'Invita un collega: dopo «Crea account» ci sono «Via email» e «Via WhatsApp», che aprono Mail o WhatsApp con il messaggio già pronto per il collega (indirizzo dell\'app, email e password); al posto di «Copia accesso».'], ['18:30', 'Invita un collega: dopo «Crea account» (o una nuova password con la chiave) c\'è «Manda per email», che apre Mail con il messaggio già pronto per il collega (indirizzo dell\'app, email e password provvisoria): tocchi solo Invia.']]],
     ['27 nov 2026', [['09:40', '«Come si fa?»: le domande suggerite sotto i pulsanti ora sono un elenco ordinato in un riquadro, «Domande frequenti», con il «?» a sinistra e la freccina a destra; il testo è allineato a sinistra e va a capo in modo pulito.'], ['09:05', 'Pulizia del codice pubblico: tolti dal codice il nome dell\'azienda e del programma di magazzino, un nome di persona usato come esempio e l\'email di chi amministra (la versione su Supabase ora lo riconosce dal codice del suo account). Nessun cambiamento visibile.'], ['08:35', 'Invita un collega: niente più mail (Supabase gratuito non le recapita ai colleghi). «Crea account» crea subito l\'account con una password provvisoria da dare al collega; «Copia accesso» copia indirizzo, email e password; nell\'elenco la chiave crea una nuova password a chi l\'ha dimenticata.'], ['08:10', 'Impostazioni, nuova parte «Invita un collega» (solo per chi amministra, nella versione su Supabase): scrivi l\'email e «Manda l\'invito»; «Copia indirizzo» copia l\'indirizzo dell\'app; «Colleghi (N)» apre l\'elenco con chi è già entrato e la X per toglierlo. I colleghi entrano in sola lettura (solo segnalazioni, niente foto né AI).'], ['00:10', 'Impostazioni, Trasferimento dati (solo per chi amministra): «Esporta tutti i dati» salva un file con tutti i dati, per portarli nella versione dell\'app su Supabase.']]],
     ['26 nov 2026', [['15:00', 'Interventi, persone: si vedono solo i nomi scelti (per esempio il nome di un collega in «Segnalato da») e «+ altro»; gli altri nomi non compaiono più come tasti ma vengono proposti mentre scrivi in «+ altro». Toccando un nome lo togli.'], ['14:50', 'Interventi, persone: «Segnalato da» sotto il problema e «Chi ci sta provando» sotto l\'Esito; con «Risolto» diventa «Chi l\'ha risolto» con gli stessi nomi. Nomi dalla Rubrica e da quelli già usati, «+ altro» per aggiungerne. Nella lista, nella ricerca e nel CSV.'], ['14:45', 'Tolte dall\'app Errori e problemi e Guida all\'utilizzo, per alleggerirla (circa il 12% in meno). I loro dati restano salvati e una copia completa, con il codice per rimetterle, è nella cartella Claude su Google Drive. In Interventi non c\'è più «Collegato a un errore».']]],
     ['25 nov 2026', [['13:05', 'Promemoria: se elimini un promemoria (o lo segni fatto) e l\'evento non si riesce a togliere dal Google Calendar, ora l\'app te lo dice e riprova da sola più tardi, invece di lasciarlo lì senza avvisare.'], ['12:50', 'Corretto: il messaggio scuro in basso (per esempio «Avviso messo nel Google Calendar…») sull\'iPhone restava fisso e, riaprendo l\'app, ne restava una barretta vuota. Ora sparisce da solo dopo 4 secondi.'], ['08:30', 'Promemoria e Google Calendar, pulizia automatica: un\'ora dopo l\'orario del promemoria l\'evento viene tolto da solo dal Google Calendar (quando l\'app è aperta o alla prossima apertura), così nel calendario restano solo gli avvisi che devono ancora suonare. Il promemoria resta nell\'app.'], ['08:20', 'Promemoria modificabili: tocca un promemoria e si apre «Modifica promemoria» con tutto già compilato (titolo, testo, data, ora, avviso); «Salva» lo aggiorna senza cancellarlo. L\'evento nel Google Calendar si aggiorna da solo (o viene tolto con avviso «Nessuno»). In Cronologia compare «Modificato».'], ['08:10', 'Promemoria, avviso sul telefono con Google Calendar: l\'iPhone non accettava il file evento, quindi ora l\'app mette direttamente l\'evento con l\'avviso nel tuo Google Calendar (la prima volta chiede il permesso). La campanella lo crea o lo rifà; segnando fatto o eliminando il promemoria l\'evento viene tolto anche dal calendario.'], ['07:50', 'Promemoria, avviso sul telefono: nella finestra c\'è «Avviso sul telefono» (all\'ora, 10 minuti prima, 1 ora prima, il giorno prima). Dopo «Salva» l\'app prepara un file evento: aprilo e tocca «Aggiungi al calendario» e l\'iPhone suona anche ad app chiusa (senza ora alle 7:00). Sui promemoria da fare la campanella rifà il file.']]],
@@ -9617,7 +9650,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
       ['', 'Importazione dei valori da foto del pannello']]]
   ];
   /* versione in cui è arrivata ogni modifica (data|ora|inizio del testo); le modifiche più vecchie non hanno la versione */
-  const NV_VER = {"28 nov 2026|18:35|Invita un collega: dopo «Crea account» c":"627","28 nov 2026|18:30|Invita un collega: dopo «Crea account» (":"626","27 nov 2026|09:40|«Come si fa?»: le domande suggerite sott":"625","27 nov 2026|09:05|Pulizia del codice pubblico: tolti dal c":"624","27 nov 2026|08:35|Invita un collega: niente più mail (Supa":"623","27 nov 2026|08:10|Impostazioni, nuova parte «Invita un col":"622","27 nov 2026|00:10|Impostazioni, Trasferimento dati (solo p":"621","26 nov 2026|15:00|Interventi, persone: si vedono solo i no":"620","26 nov 2026|14:50|Interventi, persone: «Segnalato da» sott":"619","26 nov 2026|14:45|Tolte dall'app Errori e problemi e Guida":"619","25 nov 2026|13:05|Promemoria: se elimini un promemoria (o ":"618","25 nov 2026|12:50|Corretto: il messaggio scuro in basso (p":"617","25 nov 2026|08:30|Promemoria e Google Calendar, pulizia au":"616","25 nov 2026|08:20|Promemoria modificabili: tocca un promem":"615","25 nov 2026|08:10|Promemoria, avviso sul telefono con Goog":"614","25 nov 2026|07:50|Promemoria, avviso sul telefono: nella f":"613","24 nov 2026|15:45|Lavori settimanali, Foto giacenze FP: ne":"612","24 nov 2026|15:10|Interventi, foto: nella finestra dell'in":"611","24 nov 2026|15:05|Cruscotto Robot, lettura più sicura: la ":"610","22 nov 2026|18:40|Interventi, filtro per zona: al posto de":"609","22 nov 2026|18:30|Nuova sezione Interventi (arancio, icona":"608","20 nov 2026|08:55|Foto articolo e altre letture da foto: i":"607","19 nov 2026|22:15|Configurazione base, Importa da foto: il":"606","19 nov 2026|22:10|Nuova sezione Configurazione base (icona":"604","19 nov 2026|21:20|Confronta assi: sotto le due tendine ci ":"603","19 nov 2026|16:45|Foglio presenze, firma: dopo averla dise":"602","19 nov 2026|16:35|Impostazioni e vista dei Turni ora resta":"601","19 nov 2026|16:20|Turni, straordinario al minuto: nella fi":"600","19 nov 2026|16:05|Turni: le ore con la mezz'ora di straord":"599","19 nov 2026|16:00|Turni: nuovo tasto Foglio presenze. Comp":"598","19 nov 2026|09:40|Cruscotto Robot: il tasto «Vai ad Artico":"597","18 nov 2026|11:15|Cruscotto Robot: una foto vale per Lavor":"596","18 nov 2026|08:10|Articoli e Ricette, finestra della confi":"595","18 nov 2026|07:45|Confronta articoli: nella tendina gli ar":"594","18 nov 2026|07:05|Foto articolo: se l'articolo è già scrit":"593","17 nov 2026|22:00|Tendine: toccando la freccetta tonda a d":"592","17 nov 2026|21:45|Guida, icona dell'argomento: 84 icone in":"591","15 nov 2026|21:05|Lavori settimanali: i fogli salvati nel ": "522", "15 nov 2026|21:30|App più fluida sul telefono: tolta la sf": "523", "15 nov 2026|21:50|Apertura più veloce: prima compare la pa": "524", "15 nov 2026|22:20|Ogni sezione è una tendina (come quelle ": "525", "15 nov 2026|22:50|Articoli e Ricette, Assi, Dorsale e Inte": "526", "15 nov 2026|22:49|Sezioni: chiudendo una sezione dal titol": "526", "15 nov 2026|23:05|Sezioni e icone della barra in alto in o": "527", "15 nov 2026|23:25|Regola unica: nessuna scritta nelle tend": "528", "15 nov 2026|23:40|Su Mac, passando sopra le icone della ba": "529", "15 nov 2026|23:55|Tornano i pallini sulle icone in alto: r": "530", "15 nov 2026|00:10|Tasti delle sezioni sempre a destra anch": "531", "15 nov 2026|00:20|Doppioni e Temp ora sono bianchi come gl": "532", "16 nov 2026|05:10|Pallini in Lavori settimanali: giallo su": "533", "16 nov 2026|05:25|Stessa regola dei pallini anche in Prome": "534", "16 nov 2026|08:55|Promemoria da foto: nella finestra del n": "535", "16 nov 2026|09:05|Inventario da foto: l'icona foto nella b": "536", "16 nov 2026|09:20|Promemoria: nuovo tasto «Codice a barre ": "537", "16 nov 2026|09:35|Codice a barre / QR nei Promemoria: apre": "538", "16 nov 2026|10:15|Inventario, Conteggi: dal foglio «Giacen": "539", "16 nov 2026|10:40|Inventario e Archivio articoli: i tasti ": "540", "16 nov 2026|10:55|Conteggi con fogli lunghi: le pagine si ": "541", "16 nov 2026|11:20|Conteggi dentro le sezioni dell'Inventar": "542", "16 nov 2026|11:40|Conteggi: sul telefono la ✓ ora sposta d": "543", "16 nov 2026|12:05|Conteggi, Manda: PDF, Excel e testo hann": "544", "16 nov 2026|13:45|Codice a barre e QR code nelle ricerche ": "545", "16 nov 2026|15:25|Nuova sezione Note (arancio, puntina): a": "546", "16 nov 2026|15:40|Note: nuovo colore lampone, per staccars": "547", "16 nov 2026|15:25|Nuova sezione Note (puntina): appunti pe": "547", "16 nov 2026|15:55|Conteggi: nuova tendina «Non contati» (p": "548", "16 nov 2026|16:30|Conteggi: «Non contato» ora è un tasto s": "549", "16 nov 2026|16:45|Conteggi: nuovi colori dei pallini, anch": "550", "16 nov 2026|16:55|Inventario: il riquadro «Ancora nessun U": "551", "16 nov 2026|17:10|Lavori settimanali: barra colorata del f": "552", "16 nov 2026|17:20|Calcolatrice: sul telefono fissa e tutta": "553", "16 nov 2026|17:30|Lavori settimanali: il + apre «Nuovo lav": "554", "16 nov 2026|17:55|Nuova sezione Turni (smeraldo, personale": "555", "16 nov 2026|18:10|Turni: con il + scegli più giorni insiem": "556", "16 nov 2026|18:35|Turni: nei giorni di riposo o senza turn": "557", "16 nov 2026|18:55|Conteggi: il titolo ha il numero del fog": "558", "16 nov 2026|20:05|Tutte le caselle di spunta dell'app (Esp": "561", "16 nov 2026|21:10|Campi affiancati tutti uguali: Codice er": "566", "16 nov 2026|21:20|Turni: nuove viste del calendario Giorno": "567", "16 nov 2026|21:25|Turni: nella vista Settimana il puntino ": "568", "16 nov 2026|21:50|Inventario: il tasto Esporta in alto ora": "571", "16 nov 2026|21:55|Inventario: un solo foglio aperto alla v": "572", "17 nov 2026|05:50|Articoli, Interfalde, Assi e Dorsale: su": "573", "17 nov 2026|06:30|Letture da foto: il risultato compare se": "574", "17 nov 2026|07:15|Lavori settimanali: nuovo tasto mano alz": "575", "17 nov 2026|07:20|Inventario: nella matita dei fogli nuova": "576", "17 nov 2026|07:30|Correzioni: nella finestra Nota dei Lavo": "577", "17 nov 2026|10:50|Finestre del +: i tasti delle foto sono ": "578", "17 nov 2026|10:55|Barre di ricerca tutte uguali: a destra ": "579", "17 nov 2026|15:50|Foto nelle finestre del +: i tasti sono ": "580", "16 nov 2026|09:05|Inventario da foto: l'«Foto giacenze» ne": "580", "17 nov 2026|18:35|Tasti delle foto nelle finestre del + co": "581", "17 nov 2026|19:50|Correzione: Foto giacenze (Nuovo UDC), F": "582", "17 nov 2026|19:55|Foto articolo e Foto assi (Nuova configu": "583", "17 nov 2026|20:05|Correzione: se tocchi un tasto delle fot": "584", "17 nov 2026|20:15|Tendine: quando ne apri una (sezioni, te": "585", "17 nov 2026|20:20|Tendine: quando ne chiudi una la pagina ": "586", "17 nov 2026|20:40|Tendine: quando chiudi una sezione princ": "587", "17 nov 2026|21:15|Correzione telefono: aprendo una finestr": "588", "17 nov 2026|21:25|Correzione telefono: la finestra Nuovo a": "589", "17 nov 2026|21:30|Novità: accanto all'ora di ogni modifica": "590"};
+  const NV_VER = {"28 nov 2026|18:55|Permessi dei colleghi: quando crei l\'acc":"628","28 nov 2026|18:35|Invita un collega: dopo «Crea account» c":"627","28 nov 2026|18:30|Invita un collega: dopo «Crea account» (":"626","27 nov 2026|09:40|«Come si fa?»: le domande suggerite sott":"625","27 nov 2026|09:05|Pulizia del codice pubblico: tolti dal c":"624","27 nov 2026|08:35|Invita un collega: niente più mail (Supa":"623","27 nov 2026|08:10|Impostazioni, nuova parte «Invita un col":"622","27 nov 2026|00:10|Impostazioni, Trasferimento dati (solo p":"621","26 nov 2026|15:00|Interventi, persone: si vedono solo i no":"620","26 nov 2026|14:50|Interventi, persone: «Segnalato da» sott":"619","26 nov 2026|14:45|Tolte dall'app Errori e problemi e Guida":"619","25 nov 2026|13:05|Promemoria: se elimini un promemoria (o ":"618","25 nov 2026|12:50|Corretto: il messaggio scuro in basso (p":"617","25 nov 2026|08:30|Promemoria e Google Calendar, pulizia au":"616","25 nov 2026|08:20|Promemoria modificabili: tocca un promem":"615","25 nov 2026|08:10|Promemoria, avviso sul telefono con Goog":"614","25 nov 2026|07:50|Promemoria, avviso sul telefono: nella f":"613","24 nov 2026|15:45|Lavori settimanali, Foto giacenze FP: ne":"612","24 nov 2026|15:10|Interventi, foto: nella finestra dell'in":"611","24 nov 2026|15:05|Cruscotto Robot, lettura più sicura: la ":"610","22 nov 2026|18:40|Interventi, filtro per zona: al posto de":"609","22 nov 2026|18:30|Nuova sezione Interventi (arancio, icona":"608","20 nov 2026|08:55|Foto articolo e altre letture da foto: i":"607","19 nov 2026|22:15|Configurazione base, Importa da foto: il":"606","19 nov 2026|22:10|Nuova sezione Configurazione base (icona":"604","19 nov 2026|21:20|Confronta assi: sotto le due tendine ci ":"603","19 nov 2026|16:45|Foglio presenze, firma: dopo averla dise":"602","19 nov 2026|16:35|Impostazioni e vista dei Turni ora resta":"601","19 nov 2026|16:20|Turni, straordinario al minuto: nella fi":"600","19 nov 2026|16:05|Turni: le ore con la mezz'ora di straord":"599","19 nov 2026|16:00|Turni: nuovo tasto Foglio presenze. Comp":"598","19 nov 2026|09:40|Cruscotto Robot: il tasto «Vai ad Artico":"597","18 nov 2026|11:15|Cruscotto Robot: una foto vale per Lavor":"596","18 nov 2026|08:10|Articoli e Ricette, finestra della confi":"595","18 nov 2026|07:45|Confronta articoli: nella tendina gli ar":"594","18 nov 2026|07:05|Foto articolo: se l'articolo è già scrit":"593","17 nov 2026|22:00|Tendine: toccando la freccetta tonda a d":"592","17 nov 2026|21:45|Guida, icona dell'argomento: 84 icone in":"591","15 nov 2026|21:05|Lavori settimanali: i fogli salvati nel ": "522", "15 nov 2026|21:30|App più fluida sul telefono: tolta la sf": "523", "15 nov 2026|21:50|Apertura più veloce: prima compare la pa": "524", "15 nov 2026|22:20|Ogni sezione è una tendina (come quelle ": "525", "15 nov 2026|22:50|Articoli e Ricette, Assi, Dorsale e Inte": "526", "15 nov 2026|22:49|Sezioni: chiudendo una sezione dal titol": "526", "15 nov 2026|23:05|Sezioni e icone della barra in alto in o": "527", "15 nov 2026|23:25|Regola unica: nessuna scritta nelle tend": "528", "15 nov 2026|23:40|Su Mac, passando sopra le icone della ba": "529", "15 nov 2026|23:55|Tornano i pallini sulle icone in alto: r": "530", "15 nov 2026|00:10|Tasti delle sezioni sempre a destra anch": "531", "15 nov 2026|00:20|Doppioni e Temp ora sono bianchi come gl": "532", "16 nov 2026|05:10|Pallini in Lavori settimanali: giallo su": "533", "16 nov 2026|05:25|Stessa regola dei pallini anche in Prome": "534", "16 nov 2026|08:55|Promemoria da foto: nella finestra del n": "535", "16 nov 2026|09:05|Inventario da foto: l'icona foto nella b": "536", "16 nov 2026|09:20|Promemoria: nuovo tasto «Codice a barre ": "537", "16 nov 2026|09:35|Codice a barre / QR nei Promemoria: apre": "538", "16 nov 2026|10:15|Inventario, Conteggi: dal foglio «Giacen": "539", "16 nov 2026|10:40|Inventario e Archivio articoli: i tasti ": "540", "16 nov 2026|10:55|Conteggi con fogli lunghi: le pagine si ": "541", "16 nov 2026|11:20|Conteggi dentro le sezioni dell'Inventar": "542", "16 nov 2026|11:40|Conteggi: sul telefono la ✓ ora sposta d": "543", "16 nov 2026|12:05|Conteggi, Manda: PDF, Excel e testo hann": "544", "16 nov 2026|13:45|Codice a barre e QR code nelle ricerche ": "545", "16 nov 2026|15:25|Nuova sezione Note (arancio, puntina): a": "546", "16 nov 2026|15:40|Note: nuovo colore lampone, per staccars": "547", "16 nov 2026|15:25|Nuova sezione Note (puntina): appunti pe": "547", "16 nov 2026|15:55|Conteggi: nuova tendina «Non contati» (p": "548", "16 nov 2026|16:30|Conteggi: «Non contato» ora è un tasto s": "549", "16 nov 2026|16:45|Conteggi: nuovi colori dei pallini, anch": "550", "16 nov 2026|16:55|Inventario: il riquadro «Ancora nessun U": "551", "16 nov 2026|17:10|Lavori settimanali: barra colorata del f": "552", "16 nov 2026|17:20|Calcolatrice: sul telefono fissa e tutta": "553", "16 nov 2026|17:30|Lavori settimanali: il + apre «Nuovo lav": "554", "16 nov 2026|17:55|Nuova sezione Turni (smeraldo, personale": "555", "16 nov 2026|18:10|Turni: con il + scegli più giorni insiem": "556", "16 nov 2026|18:35|Turni: nei giorni di riposo o senza turn": "557", "16 nov 2026|18:55|Conteggi: il titolo ha il numero del fog": "558", "16 nov 2026|20:05|Tutte le caselle di spunta dell'app (Esp": "561", "16 nov 2026|21:10|Campi affiancati tutti uguali: Codice er": "566", "16 nov 2026|21:20|Turni: nuove viste del calendario Giorno": "567", "16 nov 2026|21:25|Turni: nella vista Settimana il puntino ": "568", "16 nov 2026|21:50|Inventario: il tasto Esporta in alto ora": "571", "16 nov 2026|21:55|Inventario: un solo foglio aperto alla v": "572", "17 nov 2026|05:50|Articoli, Interfalde, Assi e Dorsale: su": "573", "17 nov 2026|06:30|Letture da foto: il risultato compare se": "574", "17 nov 2026|07:15|Lavori settimanali: nuovo tasto mano alz": "575", "17 nov 2026|07:20|Inventario: nella matita dei fogli nuova": "576", "17 nov 2026|07:30|Correzioni: nella finestra Nota dei Lavo": "577", "17 nov 2026|10:50|Finestre del +: i tasti delle foto sono ": "578", "17 nov 2026|10:55|Barre di ricerca tutte uguali: a destra ": "579", "17 nov 2026|15:50|Foto nelle finestre del +: i tasti sono ": "580", "16 nov 2026|09:05|Inventario da foto: l'«Foto giacenze» ne": "580", "17 nov 2026|18:35|Tasti delle foto nelle finestre del + co": "581", "17 nov 2026|19:50|Correzione: Foto giacenze (Nuovo UDC), F": "582", "17 nov 2026|19:55|Foto articolo e Foto assi (Nuova configu": "583", "17 nov 2026|20:05|Correzione: se tocchi un tasto delle fot": "584", "17 nov 2026|20:15|Tendine: quando ne apri una (sezioni, te": "585", "17 nov 2026|20:20|Tendine: quando ne chiudi una la pagina ": "586", "17 nov 2026|20:40|Tendine: quando chiudi una sezione princ": "587", "17 nov 2026|21:15|Correzione telefono: aprendo una finestr": "588", "17 nov 2026|21:25|Correzione telefono: la finestra Nuovo a": "589", "17 nov 2026|21:30|Novità: accanto all'ora di ogni modifica": "590"};
   const nvVer = (d, t) => NV_VER[d + '|' + t[0] + '|' + String(t[1]).slice(0, 40)] || '';
   const nvTime = (d, t) => { const v = nvVer(d, t); return (t[0] || v) ? '<time class="nv-h">' + esc(t[0] || '') + (v ? (t[0] ? ' · ' : '') + 'v' + v : '') + '</time> ' : ''; };
   /* piè di pagina: l'ultimo aggiornamento è quello più recente del registro Novità */
@@ -9680,7 +9713,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     'sec-iv': ['Come esporto tutti i conteggi insieme?', 'Come metto un UDC in Incongruenze anche se i dati sono giusti?', 'Posso tenere aperti due fogli insieme?', 'Come cambio l\'ordine dei fogli?', 'Come faccio il conteggio del foglio di Fine Produzione?', 'Dove trovo la calcolatrice?', 'Come cerco un UDC leggendo il codice a barre?', 'Come aggiungo un UDC?', 'Come aggiungo gli UDC da una foto del foglio?', 'Come sposto un UDC in un\'altra sezione?', 'Come vedo i movimenti di un UDC?']
   };
   const HLP_EXTRA = [
-    'Invitare un collega (solo per chi amministra, solo nella versione su Supabase): in Impostazioni, «Invita un collega», scrivi la sua email e tocca «Crea account»: compare una password provvisoria (si vede solo in quel momento); «Via email» apre Mail con il messaggio già pronto (destinatario, oggetto, indirizzo dell\'app, email e password): tocchi solo Invia; «Via WhatsApp» apre WhatsApp con lo stesso messaggio: scegli il collega e tocchi Invia. Non parte nessuna mail. Il collega entra in sola lettura: vede e cerca tutto ma non modifica niente, può solo fare segnalazioni (niente foto e niente funzioni con l\'AI). «Colleghi (N)» apre l\'elenco: per ognuno vedi se è già entrato; la chiave, toccata due volte, gli crea una nuova password (se l\'ha dimenticata: la vecchia smette di funzionare); la X, toccata due volte, lo toglie e non potrà più entrare.',
+    'Invitare un collega (solo per chi amministra, solo nella versione su Supabase): in Impostazioni, «Invita un collega», scrivi la sua email e tocca «Crea account»: compare una password provvisoria (si vede solo in quel momento); «Via email» apre Mail con il messaggio già pronto (destinatario, oggetto, indirizzo dell\'app, email e password): tocchi solo Invia; «Via WhatsApp» apre WhatsApp con lo stesso messaggio: scegli il collega e tocchi Invia. Non parte nessuna mail. Prima di creare l\'account scegli «Cosa può fare»: Consultazione (vede tutto e fa segnalazioni), Operatore (in più modifica Lavori settimanali e Interventi), Progettazione (modifica tutte le sezioni, foto e AI comprese) o Personalizzato (interruttori per ogni sezione, per le segnalazioni e per foto e AI, che paghi tu con la tua chiave). Note, Promemoria e Turni restano privati di ognuno; Messaggi e Novità li gestisci solo tu. «Colleghi (N)» apre l\'elenco: per ognuno vedi il ruolo e se è già entrato; i cursori aprono i suoi permessi (scegli e tocca «Salva permessi»: vale subito, la sua app si ricarica da sola); la chiave, toccata due volte, gli crea una nuova password (se l\'ha dimenticata: la vecchia smette di funzionare); la X, toccata due volte, lo toglie e non potrà più entrare.',
     'Trasferimento dati (solo per chi amministra): in Impostazioni, «Esporta tutti i dati» salva un file con tutti i dati condivisi e quelli personali; nella versione su Supabase «Importa dati da file» li carica. Le foto restano dove sono. Promemoria nella versione su Supabase: l\'avviso arriva con un file evento da aggiungere al Calendario dell\'iPhone.',
     'Persone negli Interventi: nella finestra dell\'intervento (e nella domanda «È per risolvere un problema?») sotto «Il problema» c\'è «Segnalato da» e sotto l\'Esito «Chi ci sta provando»: si vedono solo i nomi scelti; «+ altro» ne aggiunge uno (mentre scrivi l\'app propone i nomi della Rubrica dei Messaggi e quelli già usati negli interventi), toccando un nome lo togli; se ne possono mettere più di uno. Quando metti l\'esito «Risolto» la riga diventa «Chi l\'ha risolto» con gli stessi nomi già scelti (con «Non risolto» diventa «Chi ci ha provato»). Nella lista compare «Segnalato: … · Ci prova: …» oppure «Risolto da: …»; la ricerca trova anche i nomi e il CSV ha le colonne Segnalato da, Ci ha provato, Risolto da. Il campo «Collegato a un errore» non c\'è più.',
     'Errori e problemi e Guida all\'utilizzo non ci sono più nell\'app (tolte il 26 nov 2026 per alleggerirla). I loro dati sono ancora salvati e una copia è nella cartella Claude su Google Drive: si possono rimettere chiedendolo a Claude.',
@@ -9919,13 +9952,13 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     $('#setNav').innerHTML = ord.map((t, i) => { const a = document.querySelector('.jump a[data-t="' + t + '"]'), dot = a ? getComputedStyle(a).getPropertyValue('--dot') : ''; const off = (SET.navHide || []).includes(t);
       return '<div class="set-nr' + (off ? ' off' : '') + '" data-nt="' + esc(t) + '"><span class="nm" style="--dot:' + esc(dot || 'var(--muted)') + '"><i></i>' + esc(navName(t)) + '</span>' +
         wsB('up', 'Sposta su', 'data-nup' + (i === 0 ? ' disabled' : '')) + wsB('down', 'Sposta giù', 'data-ndn' + (i === ord.length - 1 ? ' disabled' : '')) + wsB(off ? 'eyeoff' : 'eye', off ? 'Mostra nella barra' : 'Nascondi dalla barra', 'data-nhide') + '</div>'; }).join('');
-    const lv = state.own ? 'Proprietario: puoi modificare tutto' : state.canWrite ? 'Puoi modificare' : 'Visualizzatore: puoi solo guardare';
+    const lv = state.own ? 'Proprietario: puoi modificare tutto' : state.canWrite ? 'Puoi modificare' : permSezNames(state.perm).length ? (PERM_RUOLI[state.perm.ruolo] ? PERM_RUOLI[state.perm.ruolo][0] + ': ' : '') + 'puoi modificare ' + permSezNames(state.perm).join(', ') : 'Visualizzatore: puoi solo guardare';
     let nm = ''; try { const m = user && user.me ? await user.me() : null; nm = (m && m.name) || ''; } catch (e) { /* ok */ }
     const nv = (typeof NOVITA !== 'undefined' && NOVITA[0]) ? NOVITA[0][0] + (NOVITA[0][1][0] ? ', ' + NOVITA[0][1][0][0] : '') : '';
     $('#setAccInfo').innerHTML = '<b>' + esc(nm || 'Tu') + '</b><span>' + esc(lv) + '</span><span>App versione ' + esc(APP_VER) + (nv ? ' · aggiornata il ' + esc(nv) : '') + '</span>';
     setCodeFill();
   }
-  const APP_VER = '627';
+  const APP_VER = '628';
   $('#dlgSet').addEventListener('click', e => {
     const c = e.target.closest('[data-set]'); if (c) { SET[c.dataset.set] = c.dataset.v; setApply(); setSave(); setUi(); return; }
     const t = e.target.closest('[data-tog]');
@@ -9965,19 +9998,57 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     const box = $('#setInvBox'); if (box.hidden) return;
     if (!invColl) { box.innerHTML = '<p class="hint">Carico l\'elenco…</p>'; return; }
     if (!invColl.length) { box.innerHTML = '<p class="hint">Nessun collega ancora.</p>'; return; }
-    box.innerHTML = invColl.map(c => '<div class="set-invr"><div><b>' + esc(c.nome || c.email) + '</b><small>' + (c.nome ? esc(c.email) + ' · ' : '') + (c.entrato ? 'Entrato il ' + invDate(c.entrato) : 'Creato il ' + invDate(c.invitato) + ', non ancora entrato') + '</small></div><button type="button" class="icon" data-invpw="' + esc(c.id) + '" aria-pressed="' + (invPw === c.id) + '" aria-label="Nuova password per ' + esc(c.email) + '" title="Nuova password"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/></svg></button><button type="button" class="icon" data-invdel="' + esc(c.id) + '" aria-pressed="' + (invDel === c.id) + '" aria-label="Togli ' + esc(c.email) + '" title="Togli"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>').join('');
+    box.innerHTML = invColl.map(c => '<div class="set-invr"><div><b>' + esc(c.nome || c.email) + '</b><small>' + permTag(c.perm) + (c.nome ? esc(c.email) + ' · ' : '') + (c.entrato ? 'Entrato il ' + invDate(c.entrato) : 'Creato il ' + invDate(c.invitato) + ', non ancora entrato') + '</small></div><button type="button" class="icon" data-invperm="' + esc(c.id) + '" aria-label="Permessi di ' + esc(c.email) + '" title="Permessi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h8M16 6h4M4 12h4M12 12h8M4 18h10M18 18h2"/><circle cx="14" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg></button><button type="button" class="icon" data-invpw="' + esc(c.id) + '" aria-pressed="' + (invPw === c.id) + '" aria-label="Nuova password per ' + esc(c.email) + '" title="Nuova password"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/></svg></button><button type="button" class="icon" data-invdel="' + esc(c.id) + '" aria-pressed="' + (invDel === c.id) + '" aria-label="Togli ' + esc(c.email) + '" title="Togli"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>').join('');
   }
   async function invLoad() {
     try { const d = await invCall({ azione: 'elenco' }); invColl = Array.isArray(d.colleghi) ? d.colleghi : []; } catch (e) { invColl = null; if (!$('#setInvBox').hidden) $('#setInvBox').innerHTML = '<p class="hint">' + esc(e.message) + '</p>'; }
     invRender();
   }
-  function setInvUi() { const ok = !!state.own && !!window.RMP_SUPA && !!window.RMP_SB; $('#setInv').hidden = !ok; if (ok) { invDel = ''; invPw = ''; $('#setInvRes').hidden = true; invLoad(); } }
+  const permCk = '<svg class="ck" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+  function permPicker(el, perm) {
+    const p = perm || { ruolo: 'consultazione' }, r = PERM_RUOLI[p.ruolo] ? p.ruolo : 'consultazione', cu = r === 'personalizzato';
+    const sez = Array.isArray(p.sez) ? p.sez : [];
+    el.dataset.ruolo = r;
+    el.innerHTML = '<div class="perm-rl">' + Object.keys(PERM_RUOLI).map(k => '<button type="button" class="perm-r" data-pr="' + k + '" aria-pressed="' + (k === r) + '"><span><b>' + esc(PERM_RUOLI[k][0]) + '</b><small>' + esc(PERM_RUOLI[k][1]) + '</small></span>' + permCk + '</button>').join('') + '</div>' +
+      '<div class="perm-cu"' + (cu ? '' : ' hidden') + '><p class="cap-s">Può modificare</p>' + PERM_SEZ.map(x => '<label class="tu-sw"><input type="checkbox" data-ps="' + x[0] + '"' + (sez.includes(x[0]) ? ' checked' : '') + '><span>' + esc(x[1]) + '</span></label>').join('') +
+      '<p class="cap-s">Altro</p><label class="tu-sw"><input type="checkbox" data-pseg' + (p.seg !== false ? ' checked' : '') + '><span>Segnalazioni</span></label><label class="tu-sw"><input type="checkbox" data-pai' + (p.ai ? ' checked' : '') + '><span>Foto e funzioni con l\'AI (le paghi tu con la tua chiave)</span></label>' +
+      '<p class="hint">Tutto il resto lo vede soltanto. Note, Promemoria e Turni restano privati di ognuno; Messaggi e Novità li gestisci solo tu.</p></div>';
+  }
+  function permRead(el) {
+    const r = el.dataset.ruolo || 'consultazione';
+    if (r !== 'personalizzato') return { ruolo: r };
+    return { ruolo: r, sez: $$('[data-ps]', el).filter(i => i.checked).map(i => i.dataset.ps), seg: !!(el.querySelector('[data-pseg]') || {}).checked, ai: !!(el.querySelector('[data-pai]') || {}).checked };
+  }
+  function permPickClick(e) {
+    const b = e.target.closest('[data-pr]'); if (!b) return; const el = e.currentTarget.querySelector('.perm-pk') || e.currentTarget;
+    const box = b.closest('.perm-pk'); box.dataset.ruolo = b.dataset.pr;
+    $$('[data-pr]', box).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    box.querySelector('.perm-cu').hidden = b.dataset.pr !== 'personalizzato'; void el;
+  }
+  $('#setInvPk').addEventListener('click', permPickClick);
+  const permTag = p => { const r = p && PERM_RUOLI[p.ruolo] ? p.ruolo : 'consultazione'; return '<span class="perm-tag">' + esc(PERM_RUOLI[r][0]) + '</span>'; };
+  let invEd = '';
+  function invPermOpen(c) {
+    invEd = c.id; const b = $('#setInvPerm');
+    b.innerHTML = '<div class="set-invr"><div><b>Permessi di ' + esc(c.nome || c.email) + '</b><small>' + esc(c.email) + '</small></div><button type="button" class="icon" data-pclose aria-label="Chiudi" title="Chiudi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div><div class="perm-pk"></div><button type="button" class="btn small" data-psave>Salva permessi</button><p class="hint">Vale subito: se il collega ha l\'app aperta, si ricarica da sola.</p>';
+    permPicker(b.querySelector('.perm-pk'), c.perm); b.hidden = false; b.scrollIntoView({ block: 'nearest' });
+  }
+  $('#setInvPerm').addEventListener('click', async e => {
+    if (e.target.closest('[data-pr]')) { permPickClick(e); return; }
+    if (e.target.closest('[data-pclose]')) { $('#setInvPerm').hidden = true; invEd = ''; return; }
+    const sv = e.target.closest('[data-psave]'); if (!sv || invBusy || !invEd) return;
+    invBusy = true; sv.disabled = true;
+    try { await invCall({ azione: 'permessi', id: invEd, perm: permRead($('#setInvPerm .perm-pk')) }); toast('Permessi salvati.'); $('#setInvPerm').hidden = true; invEd = ''; await invLoad(); }
+    catch (er) { toast(er.message); }
+    invBusy = false; sv.disabled = false;
+  });
+  function setInvUi() { const ok = !!state.own && !!window.RMP_SUPA && !!window.RMP_SB; $('#setInv').hidden = !ok; if (ok) { invDel = ''; invPw = ''; invEd = ''; $('#setInvRes').hidden = true; $('#setInvPerm').hidden = true; permPicker($('#setInvPk'), null); invLoad(); } }
   $('#setInvGo').addEventListener('click', async () => {
     const em = $('#setInvEm').value.trim().toLowerCase(), h = $('#setInvH'), b = $('#setInvGo');
     if (invBusy) return;
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast('Scrivi un\'email valida.'); $('#setInvEm').focus(); return; }
     invBusy = true; b.disabled = true; b.textContent = 'Creo l\'account…';
-    try { const d = await invCall({ azione: 'crea', email: em }); $('#setInvEm').value = ''; invShow(d.email || em, d.password, 'Account creato'); invLoad(); }
+    try { const d = await invCall({ azione: 'crea', email: em, perm: permRead($('#setInvPk')) }); permPicker($('#setInvPk'), null); $('#setInvEm').value = ''; invShow(d.email || em, d.password, 'Account creato'); invLoad(); }
     catch (e) { toast(e.message); }
     invBusy = false; b.disabled = false; b.textContent = 'Crea account'; void h;
   });
@@ -10001,6 +10072,8 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
   });
   $('#setInvList').addEventListener('click', () => { const box = $('#setInvBox'); box.hidden = !box.hidden; $('#setInvList').setAttribute('aria-expanded', String(!box.hidden)); invDel = ''; invRender(); });
   $('#setInvBox').addEventListener('click', async e => {
+    const pe = e.target.closest('[data-invperm]');
+    if (pe && !invBusy) { const c = (invColl || []).find(x => x.id === pe.dataset.invperm); if (c) { invDel = ''; invPw = ''; invRender(); invPermOpen(c); } return; }
     const k = e.target.closest('[data-invpw]');
     if (k && !invBusy) {
       const id = k.dataset.invpw; invDel = '';
@@ -10104,7 +10177,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     }
     const md = rgWhen(r0);
     return '<div class="ws-it rg-r' + (tmp ? ' draft' : '') + '" data-rgk="' + k + '" data-id="' + esc(r0.id) + '"' + (tmp ? ' data-t="1"' : '') + '><div class="ws-tx"><b>' + t + '</b><small>' + m + '</small>' + md + '</div><span class="ws-bt">' +
-      wsB('fav', fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti', 'data-rgfav', 'fav' + (fav ? ' on' : '')) + wsB('hist', 'Cronologia di questa scheda', 'data-rghist') + wsB('edit', state.canWrite ? 'Apri e modifica' : 'Apri la scheda', 'data-rgedit') + '</span></div>';
+      wsB('fav', fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti', 'data-rgfav', 'fav' + (fav ? ' on' : '')) + wsB('hist', 'Cronologia di questa scheda', 'data-rghist') + wsB('edit', CW('art') ? 'Apri e modifica' : 'Apri la scheda', 'data-rgedit') + '</span></div>';
   }
   function rgRender(k) {
     const c = RG[k], el = $(c.el); if (!el || c.skip()) return;
@@ -11714,7 +11787,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
   function renderInfo() {
     const bn = $('#tlBento'); if (!bn) return;
     bn.querySelectorAll('.tl-c').forEach(x => x.remove());
-    const own = state.canWrite; $('#infoAdd').hidden = !own;
+    const own = CW('info'); $('#infoAdd').hidden = !own;
     const by = (a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
     infoList.slice().sort(by).forEach(d => {
       const el = document.createElement('div'); el.className = 'tl tl-c'; el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-expanded', 'false'); el.style.setProperty('--c', 'var(--c-info)'); el.dataset.id = d.id;
@@ -11730,12 +11803,12 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     $('#infoIc').innerHTML = Object.keys(GD_LIB).map(k => '<button type="button" class="gd-pk" role="radio" data-ic="' + k + '" aria-checked="' + (k === infoIcon) + '" aria-label="' + esc(k) + '">' + gIconSvg(k, '') + '</button>').join('');
     $('#infoMsg').textContent = ''; $('#infoSave').disabled = false; $('#dlgInfo').showModal();
   }
-  $('#infoAdd').addEventListener('click', () => { if (state.canWrite) infoOpen(null); });
+  $('#infoAdd').addEventListener('click', () => { if (CW('info')) infoOpen(null); });
   $('#infoX').addEventListener('click', () => $('#dlgInfo').close());
   $('#infoCancel').addEventListener('click', () => $('#dlgInfo').close());
   $('#infoIc').addEventListener('click', e => { const b = e.target.closest('[data-ic]'); if (!b) return; infoIcon = b.dataset.ic; $$('#infoIc [data-ic]').forEach(x => x.setAttribute('aria-checked', String(x === b))); });
   $('#infoSave').addEventListener('click', async () => {
-    if (!db || !state.canWrite || infoBusy) return;
+    if (!db || !CW('info') || infoBusy) return;
     const tit = $('#infoTit').value.trim(), msg = $('#infoMsg'); if (!tit) { msg.textContent = 'Scrivi il titolo della scheda.'; return; }
     const passi = $('#infoPassi').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 30), now = new Date().toISOString();
     const old = infoEdit ? infoList.find(x => x.id === infoEdit) || {} : {};
@@ -11745,7 +11818,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     infoBusy = false; $('#infoSave').disabled = false;
   });
   $('#tlBento').addEventListener('click', async e => {
-    const c = e.target.closest('.tl-c'); if (!c || !state.canWrite || !db) return; const d = infoList.find(x => x.id === c.dataset.id); if (!d) return;
+    const c = e.target.closest('.tl-c'); if (!c || !CW('info') || !db) return; const d = infoList.find(x => x.id === c.dataset.id); if (!d) return;
     if (e.target.closest('[data-infoedit]')) { e.stopPropagation(); infoOpen(d); return; }
     const b = e.target.closest('[data-infodel]'); if (b) { e.stopPropagation(); if (!delSure(b)) return; try { await db.collection('info').doc(d.id).delete(); infoLogAdd('elimina', d.titolo); toast('Scheda eliminata.'); } catch (err) { toast(dbMessage(err)); } }
   }, true);
@@ -12014,7 +12087,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
       ['#ivFLeggi', '[data-wsadd2="foglio"]'].forEach(b0 => { const bt = document.querySelector(b0), l = bt && bt.closest('.ws-ph-l'), form = l && l.closest('.iv-form'); if (form) top(form, [l]); });
       if ($('#ivFBc')) $('#ivFBc').hidden = true;
       const il = $('#ivFLeggi'); if (il) { const lv = il.querySelector('span'); if (lv) lv.textContent = 'Leggi valori'; const g = document.createElement('button'); g.type = 'button'; g.className = 'btn ws-photo'; g.id = 'ivFGiac'; g.title = 'Foto del foglio «Giacenze a magazzino»: aggiunge più UDC insieme'; g.innerHTML = SCAN + '<span>Foto giacenze</span>'; il.insertAdjacentElement('afterend', g); il.closest('.ws-ph-l').classList.add('ph-row');
-        g.addEventListener('click', () => { if (!ivPhBusy && state.canWrite) $('#ivCamFile').click(); }); g.hidden = !sampleFn; }
+        g.addEventListener('click', () => { if (!ivPhBusy && CW('iv')) $('#ivCamFile').click(); }); g.hidden = !sampleFn; }
       const wf = document.querySelector('[data-wsadd2="foglio"] span'), wc = document.querySelector('[data-wsadd2="cruscotto"] span'); if (wf) wf.textContent = 'Foto foglio'; if (wc) wc.textContent = 'Foto cruscotto'; { const wg = document.querySelector('[data-wsadd2="giacenze"] span'); if (wg) wg.textContent = 'Foto giacenze FP'; }
       const wl = document.querySelector('[data-wsadd2="foglio"]'); if (wl) wl.closest('.ws-ph-l').classList.add('ph-row');
       /* Note: Trascrivi testo e Aggiungi foto in cima */
@@ -12101,7 +12174,8 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     if (user) {
       try {
         meId = await user.id();
-        state.own = !!(user.isOwner && user.isOwner()); const cw = await user.can('data.write'); state.canWrite = state.own && cw !== false; $('#sgNew').hidden = cw === false; $('#msAdd').hidden = !state.canWrite; renderMs(); renderInfo(); try { renderWs(); } catch (e2) {}
+        if (window.RMP_SUPA && !(user.isOwner && user.isOwner())) { try { state.perm = await permLoad(); } catch (e7) { state.perm = null; } }
+        state.own = !!(user.isOwner && user.isOwner()); const cw = await user.can('data.write'); state.canWrite = state.own && cw !== false; $('#sgNew').hidden = cw === false || !!(state.perm && state.perm.seg === false); $('#msAdd').hidden = !state.canWrite; renderMs(); renderInfo(); try { renderWs(); } catch (e2) {}
         state.canAdmin = state.own; renderSegn();
         favStart(); try { setSyncStart(); } catch (e) { /* ok */ }
         try { if (state.own) pmStart(); } catch (e3) { /* promemoria non disponibili */ }
@@ -12110,12 +12184,12 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
         try { renderWs(); renderIv(); } catch (e4) { /* dati non ancora pronti */ }
       } catch (e) { /* si resta con i valori predefiniti */ }
     }
-    $('#btnNew').hidden = !state.canWrite;
-    $('#btnNewIf').hidden = !state.canWrite;
-    $('#btnNewAs').hidden = !state.canWrite;
-    $('#btnNewDo').hidden = !state.canWrite;
-    $('#btnNewCb').hidden = !state.canWrite;
-    $('#btnNewIz').hidden = !state.canWrite;
+    $('#btnNew').hidden = !CW('art');
+    $('#btnNewIf').hidden = !CW('if');
+    $('#btnNewAs').hidden = !CW('as');
+    $('#btnNewDo').hidden = !CW('do');
+    $('#btnNewCb').hidden = !CW('cb');
+    $('#btnNewIz').hidden = !CW('iz');
     db.collection('interventi').onSnapshot(snap => {
       interventi = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
       izStatus = 'ready'; renderIz();
