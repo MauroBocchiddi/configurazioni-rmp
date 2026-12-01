@@ -437,6 +437,21 @@ dialog form { flex: 1; min-width: 0; min-height: 0; display: flex; flex-directio
 #f-cod { text-align: center; }
 .g-rbl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .g-art { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.bc-box { display: grid; gap: 8px; margin-top: 4px; }
+.g-bc { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.g-bc input { text-align: center; }
+#bcTot b { color: var(--ink); }
+.bnc-l { display: grid; gap: 6px; margin-top: 6px; }
+.bnc-h { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--muted); }
+.bnc-h b { color: var(--ink); font-weight: 600; }
+.bc-bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+.bc-bar i { display: block; height: 100%; border-radius: 4px; background: var(--c-ws); }
+.bc-m { font-size: 14px; }
+.bc-m b { font-weight: 700; }
+.bc-no { display: flex; align-items: center; gap: 8px; color: var(--c-er); font-size: 13px; font-weight: 600; }
+.bc-no span { flex: 1; }
+.bc-no .icon { color: var(--c-er); }
+.bc-cr { display: grid; gap: 8px; margin: 8px 0; }
 /* campi affiancati: stessa larghezza e stessa altezza ovunque; l'etichetta resta su una riga, il testo scritto scorre dentro il campo */
 .g-rbl, .g2, .g3, .g4 { align-items: end; }
 .g-art > .fld, .g-rbl > .fld, .g2 > .fld, .g3 > .fld, .g4 > .fld, .g-art > label, .g2 > label { min-width: 0; }
@@ -3163,6 +3178,15 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
           <label class="fld"><span>Articolo</span><input id="f-art" list="dl-art" required maxlength="80"></label>
           <label class="fld"><span>Descrizione articolo</span><textarea id="f-desc" rows="1" maxlength="240"></textarea></label>
         </div>
+        <div class="bc-box" id="bcBox">
+          <p class="cap-s">Bancalizzazione</p>
+          <div class="g-bc">
+            <label class="fld"><span>File a piano</span><input id="f-bfile" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="3"></label>
+            <label class="fld"><span>Scatole a fila</span><input id="f-bfila" inputmode="text" maxlength="40" autocomplete="off" placeholder="9"></label>
+            <label class="fld"><span>Piani</span><input id="f-bpiani" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="7"></label>
+          </div>
+          <p class="hint" id="bcTot"></p>
+        </div>
         <div class="g-rbl">
           <label class="fld"><span>Robot</span><select id="f-rob"></select></label>
           <label class="fld"><span>Baia</span><select id="f-bay" required><option value="">Scegli…</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
@@ -3206,7 +3230,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
         <p class="msg" id="fileMsg" role="status"></p>
       </fieldset>
 
-      <fieldset>
+      <fieldset hidden>
         <legend>Schema</legend>
         <div class="rec-row">
           <label class="fld cod"><span>Codice schema</span><input id="f-sch" maxlength="12" autocomplete="off"></label>
@@ -4752,7 +4776,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
   }
 
   const headHTML =
-    '<div class="head" aria-hidden="true"><span>Robot · Baia</span><span>Articolo</span><span>X</span><span>Z</span><span>U</span><span>Y</span><span>Ricetta e schema</span></div>';
+    '<div class="head" aria-hidden="true"><span>Robot · Baia</span><span>Articolo</span><span>X</span><span>Z</span><span>U</span><span>Y</span><span>Ricetta</span></div>';
 
   function rowHTML(it) {
     const i = ROBOT_IDS.indexOf(it.robot);
@@ -4776,10 +4800,10 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       '<div class="cell c-z" data-label="Z">' + val(it.z) + '</div>' +
       '<div class="cell c-u" data-label="U">' + val(it.u) + '</div>' +
       '<div class="cell c-y" data-label="Y">' + val(it.y) + '</div>' +
-      '<div class="cell c-rec' + (hasRec ? '' : ' empty') + '" data-label="Ricetta e schema">' +
+      '<div class="cell c-rec' + (hasRec ? '' : ' empty') + '" data-label="Ricetta">' +
         (hasCfg ? '<button type="button" class="codebtn" data-viewrec>Ricetta' + (it.ricettaCodice ? ' ' + esc(it.ricettaCodice) : '') + '</button>'
           : (it.ricettaCodice ? '<span class="code">' + esc(it.ricettaCodice) + '</span>' : '')) +
-        (it.schemaCodice ? '<span class="cnt" title="Codice schema">Schema ' + esc(it.schemaCodice) + '</span>' : '') +
+        (bcOf(it.articolo) ? '<span class="cnt" title="Bancalizzazione">' + esc(bancShort(bcOf(it.articolo))) + '</span>' : '') +
         (fl.length ? '<span class="cnt" title="Allegati ricetta">' + CLIP + fl.length + (fl.length === 1 ? ' allegato' : ' allegati') + '</span>' : '') +
         (sc.length ? '<span class="cnt" title="Allegati schema">' + CLIP + sc.length + ' schema' + '</span>' : '') +
         (hasRec ? '' : '<span class="none">—</span>') + '</div>' +
@@ -4888,7 +4912,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
 
 
   /* ---------- cronologia (tutte le sezioni) ---------- */
-  const HS_LBL = { articolo: 'Articolo', descrizione: 'Descrizione', robot: 'Robot', baia: 'Baia', linea: 'Linea', x: 'X', z: 'Z', u: 'U', y: 'Y', ricettaCodice: 'Codice ricetta', schemaCodice: 'Codice schema', schemaDescr: 'Descrizione schema', ricettaCfg: 'Parametri ricetta', allegati: 'File ricetta', schemi: 'File schema', note: 'Note',
+  const HS_LBL = { articolo: 'Articolo', descrizione: 'Descrizione', robot: 'Robot', baia: 'Baia', linea: 'Linea', x: 'X', z: 'Z', u: 'U', y: 'Y', ricettaCodice: 'Codice ricetta', banc: 'Bancalizzazione', schemaCodice: 'Codice schema', schemaDescr: 'Descrizione schema', ricettaCfg: 'Parametri ricetta', allegati: 'File ricetta', schemi: 'File schema', note: 'Note',
     titolo: 'Titolo', codice: 'Codice', quando: 'Data e ora', soluzione: 'Come si risolve', guidaLink: 'Guide collegate', media: 'Foto e video', dorsale: 'Dorsale', stazione: 'Stazione' };
   const HS_SKIP = ['id', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'bozza'];
   const HS_NEST = ['assi', 'val'];
@@ -5254,11 +5278,10 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     const rows = visible();
     if (!rows.length) { toast('Non c\'è nulla da esportare con i filtri attuali.'); return; }
     if (!downloads) { toast('Il salvataggio di file non è disponibile in questa vista.'); return; }
-    const head = ['Articolo', 'Descrizione', 'Robot', 'Baia', 'Linea', 'X', 'Z', 'U', 'Y', 'Codice ricetta', 'Codice schema', 'Descrizione schema'].concat(rcHead(), ['Allegati ricetta', 'Allegati schema', 'Note', 'Ultima modifica']);
+    const head = ['Articolo', 'Descrizione', 'Robot', 'Baia', 'Linea', 'X', 'Z', 'U', 'Y', 'Codice ricetta', 'Bancalizzazione'].concat(rcHead(), ['Allegati ricetta', 'Note', 'Ultima modifica']);
     const lines = [head].concat(rows.map(it => [
       it.articolo, it.descrizione, robotName(it.robot), it.baia, it.linea, it.x, it.z, it.u, it.y,
-      it.ricettaCodice, it.schemaCodice, it.schemaDescr].concat(rcValues(it.ricettaCfg), [arr(it.allegati).map(a => a && a.name).filter(Boolean).join('; '),
-      arr(it.schemi).map(a => a && a.name).filter(Boolean).join('; '), it.note,
+      it.ricettaCodice, bcOf(it.articolo) ? bancShort(bcOf(it.articolo)) : ''].concat(rcValues(it.ricettaCfg), [arr(it.allegati).map(a => a && a.name).filter(Boolean).join('; '), it.note,
       String(it.updatedAt || it.createdAt || '').slice(0, 10)
     ]))).map(r => r.map(csvCell).join(';'));
     try {
@@ -5377,6 +5400,57 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     $('#btnCancel').textContent = ro ? 'Chiudi' : 'Annulla';
   }
 
+  /* ---------- bancalizzazione per articolo: file a piano, scatole a fila («9» oppure «9+9+8»), piani ---------- */
+  function bcCalc(b) {
+    if (!b) return null;
+    const file = parseInt(b.file, 10), piani = parseInt(b.piani, 10);
+    const parts = String(b.fila || '').split('+').map(x => parseInt(x, 10)).filter(n => n > 0);
+    if (!(piani > 0) || !parts.length) return null;
+    const rows = parts.length > 1 ? parts : (file > 0 ? Array(file).fill(parts[0]) : null);
+    if (!rows || !rows.length) return null;
+    const piano = rows.reduce((a, n) => a + n, 0);
+    return { rows, piano, piani, tot: piano * piani };
+  }
+  const bancShort = c => c.piano + ' × ' + c.piani + ' = ' + c.tot;
+  function bcOf(art) {
+    const k = crNum(art); if (!k) return null;
+    for (const it of state.items) { if (crNum(it.articolo) === k && it.banc) { const c = bcCalc(it.banc); if (c) return c; } }
+    return null;
+  }
+  const bcRegistered = art => { const k = crNum(art); return !!k && state.items.some(it => crNum(it.articolo) === k); };
+  function bcMiss(c, q) {
+    const n = parseInt(q, 10); if (!(n >= 0)) return null;
+    const miss = c.tot - n; if (miss <= 0) return { miss: 0 };
+    const piani = Math.floor(miss / c.piano); let r = miss - piani * c.piano, file = 0;
+    while (file < c.rows.length && r >= c.rows[file]) { r -= c.rows[file]; file++; }
+    return { miss, piani, file, sc: r };
+  }
+  const bcTxt = m => [m.piani ? m.piani + (m.piani === 1 ? ' piano' : ' piani') : '', m.file ? m.file + (m.file === 1 ? ' fila' : ' file') : '', m.sc ? m.sc + (m.sc === 1 ? ' scatola' : ' scatole') : ''].filter(Boolean).join(' + ');
+  const BC_PLUS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  /* blocco nel cruscotto: barra di riempimento e quanto manca, oppure l'avviso se l'articolo è registrato ma senza bancalizzazione */
+  function bcBlock(art, q) {
+    const c = bcOf(art), n = parseInt(q, 10);
+    if (c && n >= 0) {
+      const m = bcMiss(c, n), pct = Math.max(0, Math.min(100, Math.round(n / c.tot * 100)));
+      return '<div class="bnc-l"><div class="bnc-h"><span><b>' + n + '</b> / ' + c.tot + ' scatole</span></div><div class="bc-bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="bc-m">' + (m.miss ? 'Mancano <b>' + m.miss + '</b> · ' + esc(bcTxt(m)) : 'Bancale completo') + '</div></div>';
+    }
+    if (bcRegistered(art) && CW('art')) return '<div class="bnc-l"><div class="bnc-h"><span><b>' + (n >= 0 ? n : '?') + '</b> / ?</span></div><div class="bc-bar"><i style="width:0"></i></div><div class="bc-no"><span>Manca la bancalizzazione</span><button type="button" class="icon" data-bcadd="' + esc(art) + '" aria-label="Aggiungi la bancalizzazione di ' + esc(art) + '" title="Aggiungi bancalizzazione">' + BC_PLUS + '</button></div></div>';
+    if (bcRegistered(art)) return '<div class="bnc-l"><div class="bnc-h"><span><b>' + (n >= 0 ? n : '?') + '</b> / ?</span></div><div class="bc-no"><span>Manca la bancalizzazione</span></div></div>';
+    return '';
+  }
+  function bancOpen(art) {
+    const k = crNum(art), it = state.items.find(x => crNum(x.articolo) === k);
+    if (!it) return;
+    openEditor(it);
+    setTimeout(() => { const f = $('#f-bfile'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 250);
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-bcadd]'); if (b) { e.preventDefault(); bancOpen(b.dataset.bcadd); } });
+  function bcUi() {
+    const c = bcCalc({ file: $('#f-bfile').value, fila: $('#f-bfila').value, piani: $('#f-bpiani').value });
+    $('#bcTot').innerHTML = c ? (c.rows.length + (c.rows.length === 1 ? ' fila' : ' file') + ' · piano <b>' + c.piano + '</b> scatole · bancale <b>' + c.tot + '</b>') : 'Scrivi file a piano, scatole a fila e piani: l\'app calcola il bancale e nel cruscotto ti dice quanto manca. File diverse? Scatole a fila «9+9+8».';
+  }
+  ['#f-bfile', '#f-bfila', '#f-bpiani'].forEach(x => $(x).addEventListener('input', bcUi));
   function openEditor(item, opts) {
     const copy = !!(opts && opts.copy);
     if (!CW('art') && !item) return;
@@ -5406,6 +5480,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     $('#f-x').value = src.x || ''; $('#f-z').value = src.z || ''; $('#f-u').value = src.u || ''; $('#f-y').value = src.y || '';
     $('#f-cod').value = src.ricettaCodice || '';
     $('#f-sch').value = src.schemaCodice || '';
+    { const own = src.banc || (state.items.find(it => crNum(it.articolo) === crNum(src.articolo) && it.banc) || {}).banc || {}; $('#f-bfile').value = own.file || ''; $('#f-bfila').value = own.fila || ''; $('#f-bpiani').value = own.piani || ''; bcUi(); }
     $('#f-note').value = src.note || '';
 
     const ro = !CW('art');
@@ -5418,7 +5493,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
         (editing.updatedAt && editing.updatedAt !== editing.createdAt
           ? ' · modificata il ' + esc(fmtDate(editing.updatedAt)) + (u ? ' da <span data-uid="' + esc(u) + '">un collega</span>' : '') : '');
       hydrateNames();
-    } else meta.textContent = copy ? 'Parti dai dati di «' + (src.articolo || 'articolo') + '». Ricetta e schema restano collegati ai rispettivi codici.' : '';
+    } else meta.textContent = copy ? 'Parti dai dati di «' + (src.articolo || 'articolo') + '». La ricetta resta collegata al suo codice.' : '';
 
     setReadOnly(ro);
     $('#btnDel').hidden = ro || !editing;
@@ -5442,7 +5517,8 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     return {
       articolo: v('#f-art'), descrizione: v('#f-desc'), robot: $('#f-rob').value, baia: v('#f-bay'), linea: v('#f-lin'),
       x: v('#f-x'), z: v('#f-z'), u: v('#f-u'), y: v('#f-y'),
-      ricettaCodice: v('#f-cod'), schemaCodice: v('#f-sch'), note: v('#f-note')
+      ricettaCodice: v('#f-cod'), schemaCodice: v('#f-sch'), note: v('#f-note'),
+      banc: (v('#f-bfile') || v('#f-bfila') || v('#f-bpiani')) ? { file: v('#f-bfile'), fila: v('#f-bfila').replace(/\s+/g, ''), piani: v('#f-bpiani') } : null
     };
   }
   function showErr(msg, focusSel) {
@@ -5473,6 +5549,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       allegati: kr ? [] : files.ricetta.map(slim),
       schemi: ks ? [] : files.schemi.map(slim),
       note: f.note,
+      banc: f.banc,
       createdBy: editing ? (editing.createdBy || null) : (meId || null),
       createdAt: editing ? (editing.createdAt || now) : now,
       updatedBy: meId || null, updatedAt: now
@@ -7824,6 +7901,8 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
     } else h += '<div class="cr-ok">Tutto quello che sta andando in linea risulta già registrato.</div>';
     h += '<details><summary>Righe lette dalla foto (' + crRows.length + ')</summary><div>' + crRows.map(r => esc(robotName(r.robot)) + ' · baia ' + esc(r.baia) + ' · ' + esc(r.articolo) + ' · linea ' + esc(r.linea || '—') + (r.dub ? ' · <b class="cr-dub">da verificare</b>' : '')).join('<br>') + '</div></details>';
     if (crWsHit.length) h += cxAlert(crWsHit.length + (crWsHit.length === 1 ? ' bancale da prendere ora' : ' bancali da prendere ora') + ' in Lavori settimanali', cxWsItems(crRows), 'ws', 'Vai a Lavori settimanali');
+    { const seen = new Set(), noBc = crRows.filter(r => { const k = crNum(r.articolo); if (!k || seen.has(k)) return false; seen.add(k); return bcRegistered(r.articolo) && !bcOf(r.articolo); });
+      if (noBc.length) h += '<div class="bc-cr">' + noBc.map(r => '<div class="cr-row"><div class="cr-t"><strong>' + esc(r.articolo) + ' · ' + esc(robotName(r.robot)) + ' baia ' + esc(r.baia) + '</strong><div class="bc-no"><span>Manca la bancalizzazione</span>' + (CW('art') ? '<button type="button" class="icon" data-bcadd="' + esc(r.articolo) + '" aria-label="Aggiungi la bancalizzazione di ' + esc(r.articolo) + '" title="Aggiungi bancalizzazione">' + BC_PLUS + '</button>' : '') + '</div></div></div>').join('') + '</div>'; }
     box.hidden = false; box.innerHTML = h; box._todo = todo; cxFit();
   }
   async function crReadRows(file) {
@@ -8053,7 +8132,7 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       if (live.length) prod.push([r, live, js]); else if (js.length) comp.push([r, live, js]); else oth.push([r, live, js]);
     });
     const it = ([r, live, js]) => '<div class="ws-it' + (live.length ? ' live' : '') + '"><div class="ws-tx">' + (live.length ? '<span class="ws-live">In produzione ora · ' + esc(wsWhere(live)) + '</span>' : '') +
-      '<b>' + esc(r.art || '—') + '</b>' + (r.desc ? ' ' + esc(r.desc) : '') + '<small>vano <span class="ws-vano">' + esc(r.vano) + '</span> · UDC <b>' + esc(r.udc || '—') + '</b> · qta ' + esc(r.q || '—') + '</small>' +
+      '<b>' + esc(r.art || '—') + '</b>' + (r.desc ? ' ' + esc(r.desc) : '') + '<small>vano <span class="ws-vano">' + esc(r.vano) + '</span> · UDC <b>' + esc(r.udc || '—') + '</b> · qta ' + esc(r.q || '—') + '</small>' + bcBlock(r.art, r.q) +
       (js.length ? '<small class="ws-note-t"><b>Nel foglio:</b> ' + esc(js.slice(0, 3).map(j => (j.op ? (/^OP/i.test(j.op) ? j.op : 'OP ' + j.op) + ' · ' : '') + 'UDC ' + (j.udc || '—') + (j.vano ? ' · vano ' + j.vano : '') + (j.qta !== '' && j.qta != null ? ' · qta ' + j.qta : '')).join(' | ')) + '</small>' : '') + '</div></div>';
     const by = (a, b) => String(a[0].vano).localeCompare(String(b[0].vano)) || String(a[0].art).localeCompare(String(b[0].art));
     $('#wsFpN').textContent = rows.length + (rows.length === 1 ? ' bancale' : ' bancali') + (prod.length ? ' · ' + prod.length + ' in produzione' : '');
@@ -9566,13 +9645,13 @@ body.can-ocr #ivSearch:has(#ivCam:not([hidden])) input[type="search"] { padding-
       out.push({
         sec: 'art', id: it.id, title: exS(it.articolo) || '(senza nome)', sub: exS(it.descrizione), meta,
         blocks: [
-          { rows: [exRow('X', it.x), exRow('Z', it.z), exRow('U', it.u), exRow('Y', it.y), exRow('Codice ricetta', it.ricettaCodice), exRow('Codice schema', it.schemaCodice), exRow('Descrizione schema', it.schemaDescr)] },
+          { rows: [exRow('X', it.x), exRow('Z', it.z), exRow('U', it.u), exRow('Y', it.y), exRow('Codice ricetta', it.ricettaCodice), exRow('Bancalizzazione', bcOf(it.articolo) ? bancShort(bcOf(it.articolo)) : '')] },
           { h: 'Ricetta', rows: rh.map((l, i) => exRow(l, rv[i])) },
           { rows: [exRow('Note', it.note)] }
         ],
-        media: arr(it.allegati).concat(arr(it.schemi)).filter(m => m && okId(m.id) && !isVideo(m)),
-        xl: [[it.articolo, it.descrizione, robotName(it.robot), it.baia, it.linea, it.x, it.z, it.u, it.y, it.ricettaCodice, it.schemaCodice, it.schemaDescr].concat(rv, [it.note, exD(it.updatedAt || it.createdAt)])],
-        xh: ['Articolo', 'Descrizione', 'Robot', 'Baia', 'Linea', 'X', 'Z', 'U', 'Y', 'Codice ricetta', 'Codice schema', 'Descrizione schema'].concat(rh, ['Note', 'Ultima modifica'])
+        media: arr(it.allegati).filter(m => m && okId(m.id) && !isVideo(m)),
+        xl: [[it.articolo, it.descrizione, robotName(it.robot), it.baia, it.linea, it.x, it.z, it.u, it.y, it.ricettaCodice, bcOf(it.articolo) ? bancShort(bcOf(it.articolo)) : ''].concat(rv, [it.note, exD(it.updatedAt || it.createdAt)])],
+        xh: ['Articolo', 'Descrizione', 'Robot', 'Baia', 'Linea', 'X', 'Z', 'U', 'Y', 'Codice ricetta', 'Bancalizzazione'].concat(rh, ['Note', 'Ultima modifica'])
       });
     });
     const byRob = (a, b) => ROBOT_IDS.indexOf(a.robot) - ROBOT_IDS.indexOf(b.robot);
@@ -10653,6 +10732,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
   /* ---------- novità e idee ---------- */
   /* ogni voce: [orario, testo]; l'orario è quello italiano della pubblicazione */
   const NOVITA = [
+    ['1 dic 2026', [['07:00', 'Articoli e Ricette: tolto «Schema»; al suo posto, in cima alla scheda, la «Bancalizzazione» (file a piano, scatole a fila, piani) con il totale del bancale. Nel cruscotto e nelle giacenze Fine Produzione ogni bancale mostra la barra di riempimento e quanto manca in piani, file e scatole; se un articolo registrato non ha la bancalizzazione compare «Manca la bancalizzazione» con il + per aggiungerla.']]],
     ['30 nov 2026', [['19:55', 'Tornano «Errori e problemi» (triangolo ambra) e «Guida all\'utilizzo» (lampadina verde acqua), in ordine alfabetico dopo Dorsale: con tutti i dati di prima, la guida animata, le foto, la ricerca da foto e il collegamento «Collegato a un errore» negli Interventi. Si possono assegnare anche ai colleghi nei permessi Personalizzato.'], ['11:35', 'Foglio presenze: la data della firma è quella del giorno in cui lo fai, non più il primo del mese dopo. Nuovo tasto «WhatsApp» accanto a «Salva PDF» (versione su Supabase): manda il PDF su WhatsApp e ne lascia una copia in WhatsApp › Inviati, da dove lo puoi rimandare.'], ['09:50', 'Lavori settimanali: se la foto del foglio legge un UDC con una cifra sbagliata (stesso OP, articolo, quantità e vano di un lavoro già in elenco), l\'app non crea più un doppione: aggiorna il lavoro che c\'è e tiene l\'UDC già registrato. Tolto il doppione del 021315 (UDC 26565584 letto male; quelli giusti sono 26565724 e 26575584).']]],
     ['28 nov 2026', [['21:20', 'Contatti cambia colore: da azzurro a celeste cielo, per non confondersi con il blu di Articoli e Ricette.'], ['21:10', 'Turni cambia colore: da verde a corallo, per non confondersi con il verde di WhatsApp che ora le sta accanto.'], ['21:00', 'Contatti e WhatsApp in ordine alfabetico come le altre sezioni: Contatti dopo Configurazione base, WhatsApp dopo Turni (nella barra in alto, nella pagina e in Informazioni).'], ['20:50', 'Messaggi diventa due sezioni, ognuna con la sua icona: «Contatti» (persone azzurre) con la rubrica, e «WhatsApp» (verde, solo per chi gestisce l\'app) con il + per un nuovo messaggio e gli Inviati, con la sua ricerca.'], ['20:35', 'Messaggi su WhatsApp: «Nuovo messaggio» ora ha titolo e testo e il tasto «Manda su WhatsApp», che apre WhatsApp con il messaggio pronto (scegli tu chat o gruppo); in Inviati resta una copia, con il tondo per rimandarlo. Tolte le tendine Nuovi e Letti, il campo «A chi» e il pallino dei messaggi non letti.'], ['20:10', 'Rubrica, finestra «Chiama» rifatta: iniziali in un tondo, nome e numero, e sotto tre tondi con la scritta, Chiama, WhatsApp e Copia, come la rubrica del telefono. Nella versione su Supabase «Chiama» avvia davvero la chiamata.'], ['18:55', 'Permessi dei colleghi: quando crei l\'account scegli «Cosa può fare» tra Consultazione, Operatore, Progettazione e Personalizzato (interruttori per ogni sezione, segnalazioni, foto e AI); nell\'elenco «Colleghi» vedi il ruolo di ognuno e con i cursori lo cambi quando vuoi. Il collega vede in alto cosa può modificare.'], ['18:35', 'Invita un collega: dopo «Crea account» ci sono «Via email» e «Via WhatsApp», che aprono Mail o WhatsApp con il messaggio già pronto per il collega (indirizzo dell\'app, email e password); al posto di «Copia accesso».'], ['18:30', 'Invita un collega: dopo «Crea account» (o una nuova password con la chiave) c\'è «Manda per email», che apre Mail con il messaggio già pronto per il collega (indirizzo dell\'app, email e password provvisoria): tocchi solo Invia.']]],
     ['27 nov 2026', [['09:40', '«Come si fa?»: le domande suggerite sotto i pulsanti ora sono un elenco ordinato in un riquadro, «Domande frequenti», con il «?» a sinistra e la freccina a destra; il testo è allineato a sinistra e va a capo in modo pulito.'], ['09:05', 'Pulizia del codice pubblico: tolti dal codice il nome dell\'azienda e del programma di magazzino, un nome di persona usato come esempio e l\'email di chi amministra (la versione su Supabase ora lo riconosce dal codice del suo account). Nessun cambiamento visibile.'], ['08:35', 'Invita un collega: niente più mail (Supabase gratuito non le recapita ai colleghi). «Crea account» crea subito l\'account con una password provvisoria da dare al collega; «Copia accesso» copia indirizzo, email e password; nell\'elenco la chiave crea una nuova password a chi l\'ha dimenticata.'], ['08:10', 'Impostazioni, nuova parte «Invita un collega» (solo per chi amministra, nella versione su Supabase): scrivi l\'email e «Manda l\'invito»; «Copia indirizzo» copia l\'indirizzo dell\'app; «Colleghi (N)» apre l\'elenco con chi è già entrato e la X per toglierlo. I colleghi entrano in sola lettura (solo segnalazioni, niente foto né AI).'], ['00:10', 'Impostazioni, Trasferimento dati (solo per chi amministra): «Esporta tutti i dati» salva un file con tutti i dati, per portarli nella versione dell\'app su Supabase.']]],
@@ -10996,7 +11076,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
       ['', 'Importazione dei valori da foto del pannello']]]
   ];
   /* versione in cui è arrivata ogni modifica (data|ora|inizio del testo); le modifiche più vecchie non hanno la versione */
-  const NV_VER = {"30 nov 2026|19:55|Tornano «Errori e problemi» (triangolo a":"637","30 nov 2026|11:35|Foglio presenze: la data della firma è q":"636","30 nov 2026|09:50|Lavori settimanali: se la foto del fogli":"635","28 nov 2026|21:20|Contatti cambia colore: da azzurro a cel":"634","28 nov 2026|21:10|Turni cambia colore: da verde a corallo,":"633","28 nov 2026|21:00|Contatti e WhatsApp in ordine alfabetico":"632","28 nov 2026|20:50|Messaggi diventa due sezioni, ognuna con":"631","28 nov 2026|20:35|Messaggi su WhatsApp: «Nuovo messaggio» ":"630","28 nov 2026|20:10|Rubrica, finestra «Chiama» rifatta: iniz":"629","28 nov 2026|18:55|Permessi dei colleghi: quando crei l\'acc":"628","28 nov 2026|18:35|Invita un collega: dopo «Crea account» c":"627","28 nov 2026|18:30|Invita un collega: dopo «Crea account» (":"626","27 nov 2026|09:40|«Come si fa?»: le domande suggerite sott":"625","27 nov 2026|09:05|Pulizia del codice pubblico: tolti dal c":"624","27 nov 2026|08:35|Invita un collega: niente più mail (Supa":"623","27 nov 2026|08:10|Impostazioni, nuova parte «Invita un col":"622","27 nov 2026|00:10|Impostazioni, Trasferimento dati (solo p":"621","26 nov 2026|15:00|Interventi, persone: si vedono solo i no":"620","26 nov 2026|14:50|Interventi, persone: «Segnalato da» sott":"619","26 nov 2026|14:45|Tolte dall'app Errori e problemi e Guida":"619","25 nov 2026|13:05|Promemoria: se elimini un promemoria (o ":"618","25 nov 2026|12:50|Corretto: il messaggio scuro in basso (p":"617","25 nov 2026|08:30|Promemoria e Google Calendar, pulizia au":"616","25 nov 2026|08:20|Promemoria modificabili: tocca un promem":"615","25 nov 2026|08:10|Promemoria, avviso sul telefono con Goog":"614","25 nov 2026|07:50|Promemoria, avviso sul telefono: nella f":"613","24 nov 2026|15:45|Lavori settimanali, Foto giacenze FP: ne":"612","24 nov 2026|15:10|Interventi, foto: nella finestra dell'in":"611","24 nov 2026|15:05|Cruscotto Robot, lettura più sicura: la ":"610","22 nov 2026|18:40|Interventi, filtro per zona: al posto de":"609","22 nov 2026|18:30|Nuova sezione Interventi (arancio, icona":"608","20 nov 2026|08:55|Foto articolo e altre letture da foto: i":"607","19 nov 2026|22:15|Configurazione base, Importa da foto: il":"606","19 nov 2026|22:10|Nuova sezione Configurazione base (icona":"604","19 nov 2026|21:20|Confronta assi: sotto le due tendine ci ":"603","19 nov 2026|16:45|Foglio presenze, firma: dopo averla dise":"602","19 nov 2026|16:35|Impostazioni e vista dei Turni ora resta":"601","19 nov 2026|16:20|Turni, straordinario al minuto: nella fi":"600","19 nov 2026|16:05|Turni: le ore con la mezz'ora di straord":"599","19 nov 2026|16:00|Turni: nuovo tasto Foglio presenze. Comp":"598","19 nov 2026|09:40|Cruscotto Robot: il tasto «Vai ad Artico":"597","18 nov 2026|11:15|Cruscotto Robot: una foto vale per Lavor":"596","18 nov 2026|08:10|Articoli e Ricette, finestra della confi":"595","18 nov 2026|07:45|Confronta articoli: nella tendina gli ar":"594","18 nov 2026|07:05|Foto articolo: se l'articolo è già scrit":"593","17 nov 2026|22:00|Tendine: toccando la freccetta tonda a d":"592","17 nov 2026|21:45|Guida, icona dell'argomento: 84 icone in":"591","15 nov 2026|21:05|Lavori settimanali: i fogli salvati nel ": "522", "15 nov 2026|21:30|App più fluida sul telefono: tolta la sf": "523", "15 nov 2026|21:50|Apertura più veloce: prima compare la pa": "524", "15 nov 2026|22:20|Ogni sezione è una tendina (come quelle ": "525", "15 nov 2026|22:50|Articoli e Ricette, Assi, Dorsale e Inte": "526", "15 nov 2026|22:49|Sezioni: chiudendo una sezione dal titol": "526", "15 nov 2026|23:05|Sezioni e icone della barra in alto in o": "527", "15 nov 2026|23:25|Regola unica: nessuna scritta nelle tend": "528", "15 nov 2026|23:40|Su Mac, passando sopra le icone della ba": "529", "15 nov 2026|23:55|Tornano i pallini sulle icone in alto: r": "530", "15 nov 2026|00:10|Tasti delle sezioni sempre a destra anch": "531", "15 nov 2026|00:20|Doppioni e Temp ora sono bianchi come gl": "532", "16 nov 2026|05:10|Pallini in Lavori settimanali: giallo su": "533", "16 nov 2026|05:25|Stessa regola dei pallini anche in Prome": "534", "16 nov 2026|08:55|Promemoria da foto: nella finestra del n": "535", "16 nov 2026|09:05|Inventario da foto: l'icona foto nella b": "536", "16 nov 2026|09:20|Promemoria: nuovo tasto «Codice a barre ": "537", "16 nov 2026|09:35|Codice a barre / QR nei Promemoria: apre": "538", "16 nov 2026|10:15|Inventario, Conteggi: dal foglio «Giacen": "539", "16 nov 2026|10:40|Inventario e Archivio articoli: i tasti ": "540", "16 nov 2026|10:55|Conteggi con fogli lunghi: le pagine si ": "541", "16 nov 2026|11:20|Conteggi dentro le sezioni dell'Inventar": "542", "16 nov 2026|11:40|Conteggi: sul telefono la ✓ ora sposta d": "543", "16 nov 2026|12:05|Conteggi, Manda: PDF, Excel e testo hann": "544", "16 nov 2026|13:45|Codice a barre e QR code nelle ricerche ": "545", "16 nov 2026|15:25|Nuova sezione Note (arancio, puntina): a": "546", "16 nov 2026|15:40|Note: nuovo colore lampone, per staccars": "547", "16 nov 2026|15:25|Nuova sezione Note (puntina): appunti pe": "547", "16 nov 2026|15:55|Conteggi: nuova tendina «Non contati» (p": "548", "16 nov 2026|16:30|Conteggi: «Non contato» ora è un tasto s": "549", "16 nov 2026|16:45|Conteggi: nuovi colori dei pallini, anch": "550", "16 nov 2026|16:55|Inventario: il riquadro «Ancora nessun U": "551", "16 nov 2026|17:10|Lavori settimanali: barra colorata del f": "552", "16 nov 2026|17:20|Calcolatrice: sul telefono fissa e tutta": "553", "16 nov 2026|17:30|Lavori settimanali: il + apre «Nuovo lav": "554", "16 nov 2026|17:55|Nuova sezione Turni (smeraldo, personale": "555", "16 nov 2026|18:10|Turni: con il + scegli più giorni insiem": "556", "16 nov 2026|18:35|Turni: nei giorni di riposo o senza turn": "557", "16 nov 2026|18:55|Conteggi: il titolo ha il numero del fog": "558", "16 nov 2026|20:05|Tutte le caselle di spunta dell'app (Esp": "561", "16 nov 2026|21:10|Campi affiancati tutti uguali: Codice er": "566", "16 nov 2026|21:20|Turni: nuove viste del calendario Giorno": "567", "16 nov 2026|21:25|Turni: nella vista Settimana il puntino ": "568", "16 nov 2026|21:50|Inventario: il tasto Esporta in alto ora": "571", "16 nov 2026|21:55|Inventario: un solo foglio aperto alla v": "572", "17 nov 2026|05:50|Articoli, Interfalde, Assi e Dorsale: su": "573", "17 nov 2026|06:30|Letture da foto: il risultato compare se": "574", "17 nov 2026|07:15|Lavori settimanali: nuovo tasto mano alz": "575", "17 nov 2026|07:20|Inventario: nella matita dei fogli nuova": "576", "17 nov 2026|07:30|Correzioni: nella finestra Nota dei Lavo": "577", "17 nov 2026|10:50|Finestre del +: i tasti delle foto sono ": "578", "17 nov 2026|10:55|Barre di ricerca tutte uguali: a destra ": "579", "17 nov 2026|15:50|Foto nelle finestre del +: i tasti sono ": "580", "16 nov 2026|09:05|Inventario da foto: l'«Foto giacenze» ne": "580", "17 nov 2026|18:35|Tasti delle foto nelle finestre del + co": "581", "17 nov 2026|19:50|Correzione: Foto giacenze (Nuovo UDC), F": "582", "17 nov 2026|19:55|Foto articolo e Foto assi (Nuova configu": "583", "17 nov 2026|20:05|Correzione: se tocchi un tasto delle fot": "584", "17 nov 2026|20:15|Tendine: quando ne apri una (sezioni, te": "585", "17 nov 2026|20:20|Tendine: quando ne chiudi una la pagina ": "586", "17 nov 2026|20:40|Tendine: quando chiudi una sezione princ": "587", "17 nov 2026|21:15|Correzione telefono: aprendo una finestr": "588", "17 nov 2026|21:25|Correzione telefono: la finestra Nuovo a": "589", "17 nov 2026|21:30|Novità: accanto all'ora di ogni modifica": "590"};
+  const NV_VER = {"1 dic 2026|07:00|Articoli e Ricette: tolto «Schema»; al s":"638","30 nov 2026|19:55|Tornano «Errori e problemi» (triangolo a":"637","30 nov 2026|11:35|Foglio presenze: la data della firma è q":"636","30 nov 2026|09:50|Lavori settimanali: se la foto del fogli":"635","28 nov 2026|21:20|Contatti cambia colore: da azzurro a cel":"634","28 nov 2026|21:10|Turni cambia colore: da verde a corallo,":"633","28 nov 2026|21:00|Contatti e WhatsApp in ordine alfabetico":"632","28 nov 2026|20:50|Messaggi diventa due sezioni, ognuna con":"631","28 nov 2026|20:35|Messaggi su WhatsApp: «Nuovo messaggio» ":"630","28 nov 2026|20:10|Rubrica, finestra «Chiama» rifatta: iniz":"629","28 nov 2026|18:55|Permessi dei colleghi: quando crei l\'acc":"628","28 nov 2026|18:35|Invita un collega: dopo «Crea account» c":"627","28 nov 2026|18:30|Invita un collega: dopo «Crea account» (":"626","27 nov 2026|09:40|«Come si fa?»: le domande suggerite sott":"625","27 nov 2026|09:05|Pulizia del codice pubblico: tolti dal c":"624","27 nov 2026|08:35|Invita un collega: niente più mail (Supa":"623","27 nov 2026|08:10|Impostazioni, nuova parte «Invita un col":"622","27 nov 2026|00:10|Impostazioni, Trasferimento dati (solo p":"621","26 nov 2026|15:00|Interventi, persone: si vedono solo i no":"620","26 nov 2026|14:50|Interventi, persone: «Segnalato da» sott":"619","26 nov 2026|14:45|Tolte dall'app Errori e problemi e Guida":"619","25 nov 2026|13:05|Promemoria: se elimini un promemoria (o ":"618","25 nov 2026|12:50|Corretto: il messaggio scuro in basso (p":"617","25 nov 2026|08:30|Promemoria e Google Calendar, pulizia au":"616","25 nov 2026|08:20|Promemoria modificabili: tocca un promem":"615","25 nov 2026|08:10|Promemoria, avviso sul telefono con Goog":"614","25 nov 2026|07:50|Promemoria, avviso sul telefono: nella f":"613","24 nov 2026|15:45|Lavori settimanali, Foto giacenze FP: ne":"612","24 nov 2026|15:10|Interventi, foto: nella finestra dell'in":"611","24 nov 2026|15:05|Cruscotto Robot, lettura più sicura: la ":"610","22 nov 2026|18:40|Interventi, filtro per zona: al posto de":"609","22 nov 2026|18:30|Nuova sezione Interventi (arancio, icona":"608","20 nov 2026|08:55|Foto articolo e altre letture da foto: i":"607","19 nov 2026|22:15|Configurazione base, Importa da foto: il":"606","19 nov 2026|22:10|Nuova sezione Configurazione base (icona":"604","19 nov 2026|21:20|Confronta assi: sotto le due tendine ci ":"603","19 nov 2026|16:45|Foglio presenze, firma: dopo averla dise":"602","19 nov 2026|16:35|Impostazioni e vista dei Turni ora resta":"601","19 nov 2026|16:20|Turni, straordinario al minuto: nella fi":"600","19 nov 2026|16:05|Turni: le ore con la mezz'ora di straord":"599","19 nov 2026|16:00|Turni: nuovo tasto Foglio presenze. Comp":"598","19 nov 2026|09:40|Cruscotto Robot: il tasto «Vai ad Artico":"597","18 nov 2026|11:15|Cruscotto Robot: una foto vale per Lavor":"596","18 nov 2026|08:10|Articoli e Ricette, finestra della confi":"595","18 nov 2026|07:45|Confronta articoli: nella tendina gli ar":"594","18 nov 2026|07:05|Foto articolo: se l'articolo è già scrit":"593","17 nov 2026|22:00|Tendine: toccando la freccetta tonda a d":"592","17 nov 2026|21:45|Guida, icona dell'argomento: 84 icone in":"591","15 nov 2026|21:05|Lavori settimanali: i fogli salvati nel ": "522", "15 nov 2026|21:30|App più fluida sul telefono: tolta la sf": "523", "15 nov 2026|21:50|Apertura più veloce: prima compare la pa": "524", "15 nov 2026|22:20|Ogni sezione è una tendina (come quelle ": "525", "15 nov 2026|22:50|Articoli e Ricette, Assi, Dorsale e Inte": "526", "15 nov 2026|22:49|Sezioni: chiudendo una sezione dal titol": "526", "15 nov 2026|23:05|Sezioni e icone della barra in alto in o": "527", "15 nov 2026|23:25|Regola unica: nessuna scritta nelle tend": "528", "15 nov 2026|23:40|Su Mac, passando sopra le icone della ba": "529", "15 nov 2026|23:55|Tornano i pallini sulle icone in alto: r": "530", "15 nov 2026|00:10|Tasti delle sezioni sempre a destra anch": "531", "15 nov 2026|00:20|Doppioni e Temp ora sono bianchi come gl": "532", "16 nov 2026|05:10|Pallini in Lavori settimanali: giallo su": "533", "16 nov 2026|05:25|Stessa regola dei pallini anche in Prome": "534", "16 nov 2026|08:55|Promemoria da foto: nella finestra del n": "535", "16 nov 2026|09:05|Inventario da foto: l'icona foto nella b": "536", "16 nov 2026|09:20|Promemoria: nuovo tasto «Codice a barre ": "537", "16 nov 2026|09:35|Codice a barre / QR nei Promemoria: apre": "538", "16 nov 2026|10:15|Inventario, Conteggi: dal foglio «Giacen": "539", "16 nov 2026|10:40|Inventario e Archivio articoli: i tasti ": "540", "16 nov 2026|10:55|Conteggi con fogli lunghi: le pagine si ": "541", "16 nov 2026|11:20|Conteggi dentro le sezioni dell'Inventar": "542", "16 nov 2026|11:40|Conteggi: sul telefono la ✓ ora sposta d": "543", "16 nov 2026|12:05|Conteggi, Manda: PDF, Excel e testo hann": "544", "16 nov 2026|13:45|Codice a barre e QR code nelle ricerche ": "545", "16 nov 2026|15:25|Nuova sezione Note (arancio, puntina): a": "546", "16 nov 2026|15:40|Note: nuovo colore lampone, per staccars": "547", "16 nov 2026|15:25|Nuova sezione Note (puntina): appunti pe": "547", "16 nov 2026|15:55|Conteggi: nuova tendina «Non contati» (p": "548", "16 nov 2026|16:30|Conteggi: «Non contato» ora è un tasto s": "549", "16 nov 2026|16:45|Conteggi: nuovi colori dei pallini, anch": "550", "16 nov 2026|16:55|Inventario: il riquadro «Ancora nessun U": "551", "16 nov 2026|17:10|Lavori settimanali: barra colorata del f": "552", "16 nov 2026|17:20|Calcolatrice: sul telefono fissa e tutta": "553", "16 nov 2026|17:30|Lavori settimanali: il + apre «Nuovo lav": "554", "16 nov 2026|17:55|Nuova sezione Turni (smeraldo, personale": "555", "16 nov 2026|18:10|Turni: con il + scegli più giorni insiem": "556", "16 nov 2026|18:35|Turni: nei giorni di riposo o senza turn": "557", "16 nov 2026|18:55|Conteggi: il titolo ha il numero del fog": "558", "16 nov 2026|20:05|Tutte le caselle di spunta dell'app (Esp": "561", "16 nov 2026|21:10|Campi affiancati tutti uguali: Codice er": "566", "16 nov 2026|21:20|Turni: nuove viste del calendario Giorno": "567", "16 nov 2026|21:25|Turni: nella vista Settimana il puntino ": "568", "16 nov 2026|21:50|Inventario: il tasto Esporta in alto ora": "571", "16 nov 2026|21:55|Inventario: un solo foglio aperto alla v": "572", "17 nov 2026|05:50|Articoli, Interfalde, Assi e Dorsale: su": "573", "17 nov 2026|06:30|Letture da foto: il risultato compare se": "574", "17 nov 2026|07:15|Lavori settimanali: nuovo tasto mano alz": "575", "17 nov 2026|07:20|Inventario: nella matita dei fogli nuova": "576", "17 nov 2026|07:30|Correzioni: nella finestra Nota dei Lavo": "577", "17 nov 2026|10:50|Finestre del +: i tasti delle foto sono ": "578", "17 nov 2026|10:55|Barre di ricerca tutte uguali: a destra ": "579", "17 nov 2026|15:50|Foto nelle finestre del +: i tasti sono ": "580", "16 nov 2026|09:05|Inventario da foto: l'«Foto giacenze» ne": "580", "17 nov 2026|18:35|Tasti delle foto nelle finestre del + co": "581", "17 nov 2026|19:50|Correzione: Foto giacenze (Nuovo UDC), F": "582", "17 nov 2026|19:55|Foto articolo e Foto assi (Nuova configu": "583", "17 nov 2026|20:05|Correzione: se tocchi un tasto delle fot": "584", "17 nov 2026|20:15|Tendine: quando ne apri una (sezioni, te": "585", "17 nov 2026|20:20|Tendine: quando ne chiudi una la pagina ": "586", "17 nov 2026|20:40|Tendine: quando chiudi una sezione princ": "587", "17 nov 2026|21:15|Correzione telefono: aprendo una finestr": "588", "17 nov 2026|21:25|Correzione telefono: la finestra Nuovo a": "589", "17 nov 2026|21:30|Novità: accanto all'ora di ogni modifica": "590"};
   const nvVer = (d, t) => NV_VER[d + '|' + t[0] + '|' + String(t[1]).slice(0, 40)] || '';
   const nvTime = (d, t) => { const v = nvVer(d, t); return (t[0] || v) ? '<time class="nv-h">' + esc(t[0] || '') + (v ? (t[0] ? ' · ' : '') + 'v' + v : '') + '</time> ' : ''; };
   /* piè di pagina: l'ultimo aggiornamento è quello più recente del registro Novità */
@@ -11062,6 +11142,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     'sec-iv': ['Come esporto tutti i conteggi insieme?', 'Come metto un UDC in Incongruenze anche se i dati sono giusti?', 'Posso tenere aperti due fogli insieme?', 'Come cambio l\'ordine dei fogli?', 'Come faccio il conteggio del foglio di Fine Produzione?', 'Dove trovo la calcolatrice?', 'Come cerco un UDC leggendo il codice a barre?', 'Come aggiungo un UDC?', 'Come aggiungo gli UDC da una foto del foglio?', 'Come sposto un UDC in un\'altra sezione?', 'Come vedo i movimenti di un UDC?']
   };
   const HLP_EXTRA = [
+    'Bancalizzazione (dal 1 dic 2026): nella scheda di ogni articolo di Articoli e Ricette, subito sotto codice e descrizione, ci sono «File a piano», «Scatole a fila» (se le file sono diverse scrivi per esempio 9+9+8) e «Piani»; l\'app calcola scatole a piano e totale del bancale e la ricorda per quell\'articolo (vale per tutti i robot e baie). Nell\'elenco l\'articolo mostra il riepilogo, es. «27 × 7 = 189». In Lavori settimanali, nelle giacenze Fine Produzione, ogni bancale ha la barra di riempimento (es. 30 / 189) e «Mancano 159 · 5 piani + 2 file + 6 scatole». Con la foto del Cruscotto Robot, gli articoli già registrati ma senza bancalizzazione compaiono con «Manca la bancalizzazione» e il tondo +, che apre la scheda sul riquadro da compilare. Il vecchio campo Schema non c\'è più.',
     'Foglio presenze (dal 30 nov 2026): la «Data della firma» è sempre il giorno in cui fai il foglio (la puoi cambiare a mano). Nella versione su Supabase, accanto a «Salva PDF» c\'è «WhatsApp»: apre la condivisione del telefono con il PDF già pronto, scegli WhatsApp e la chat; nella sezione WhatsApp, in Inviati, resta una voce «Foglio presenze di …» con il tondo verde per rimandarlo (il PDF si rifà dai Turni, con la stessa data della firma). Se compare «Preparo il PDF…», tocca di nuovo dopo un attimo.',
     'Contatti e WhatsApp (dal 28 nov 2026): la vecchia sezione Messaggi è divisa in due. «Contatti» (icona con le persone, celeste) è la rubrica: per ogni collega Chiama, WhatsApp e Copia; il + celeste aggiunge un contatto. «WhatsApp» (icona verde, solo per chi gestisce l\'app): il + verde apre «Nuovo messaggio»: scrivi titolo e testo e tocca «Manda su WhatsApp»; si apre WhatsApp con il messaggio già pronto (titolo in grassetto) e scegli tu la chat o il gruppo. Nell\'app resta una copia in «Inviati», dove il tondo verde di WhatsApp lo rimanda, la matita lo modifica e il cestino lo elimina. Le tendine Nuovi e Letti e il pallino dei messaggi non letti non ci sono più. I colleghi vedono solo Contatti.',
     'Invitare un collega (solo per chi amministra, solo nella versione su Supabase): in Impostazioni, «Invita un collega», scrivi la sua email e tocca «Crea account»: compare una password provvisoria (si vede solo in quel momento); «Via email» apre Mail con il messaggio già pronto (destinatario, oggetto, indirizzo dell\'app, email e password): tocchi solo Invia; «Via WhatsApp» apre WhatsApp con lo stesso messaggio: scegli il collega e tocchi Invia. Non parte nessuna mail. Prima di creare l\'account scegli «Cosa può fare»: Consultazione (vede tutto e fa segnalazioni), Operatore (in più modifica Lavori settimanali e Interventi), Progettazione (modifica tutte le sezioni, foto e AI comprese) o Personalizzato (interruttori per ogni sezione, per le segnalazioni e per foto e AI, che paghi tu con la tua chiave). Note, Promemoria e Turni restano privati di ognuno; WhatsApp e Novità li gestisci solo tu. «Colleghi (N)» apre l\'elenco: per ognuno vedi il ruolo e se è già entrato; i cursori aprono i suoi permessi (scegli e tocca «Salva permessi»: vale subito, la sua app si ricarica da sola); la chiave, toccata due volte, gli crea una nuova password (se l\'ha dimenticata: la vecchia smette di funzionare); la X, toccata due volte, lo toglie e non potrà più entrare.',
@@ -11312,7 +11393,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     $('#setAccInfo').innerHTML = '<b>' + esc(nm || 'Tu') + '</b><span>' + esc(lv) + '</span><span>App versione ' + esc(APP_VER) + (nv ? ' · aggiornata il ' + esc(nv) : '') + '</span>';
     setCodeFill();
   }
-  const APP_VER = '637';
+  const APP_VER = '638';
   $('#dlgSet').addEventListener('click', e => {
     const c = e.target.closest('[data-set]'); if (c) { SET[c.dataset.set] = c.dataset.v; setApply(); setSave(); setUi(); return; }
     const t = e.target.closest('[data-tog]');
@@ -13030,7 +13111,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     ['sec-ar', '#arFav', 'Preferiti', 'La stella in alto mostra solo gli articoli con la stella; toccala di nuovo per vederli tutti. La stella su una riga aggiunge o toglie quell\'articolo.'],
     ['sec-ar', '#arCam', 'Leggi foto', 'Il tasto nel campo di ricerca, accanto al microfono: fotografa o carica uno screenshot del gestionale e l\'app legge da sola codici e descrizioni e aggiunge gli articoli nuovi.'],
     ['sec-ar', '#arAdd', 'Nuovo articolo', 'Il più apre il modulo per scrivere a mano codice e descrizione.'],
-    ['sec-art', '#sec-art .probs-head', 'Articoli e Ricette', 'Qui trovi, per ogni articolo, la ricetta e lo schema di ogni robot e baia.'],
+    ['sec-art', '#sec-art .probs-head', 'Articoli e Ricette', 'Qui trovi, per ogni articolo, la ricetta e la bancalizzazione di ogni robot e baia.'],
     ['sec-art', '#sec-art label.search', 'Cerca', 'Scrivi codice, descrizione o ricetta: l\'elenco si filtra mentre scrivi. Il microfono serve per dettare.'],
     ['sec-art', '#list', 'Una tendina per robot', 'Le configurazioni sono divise in tendine, una per robot, con il numero accanto. Ogni riga è come in Lavori: codice e descrizione, sotto baia e valori; a destra la stella, la cronologia della scheda e la matita per aprirla. Cercando, le tendine con risultati si aprono da sole.'],
     ['sec-art', '#chips [data-robot="dup"]', 'Doppioni', 'Il primo tondo in alto a destra, con i due quadrati, mostra i doppioni: stesso articolo e stessa descrizione.'],
@@ -13038,7 +13119,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
     ['sec-art', '#btnFavArt', 'Preferiti', 'Mostra solo gli articoli che hai segnato con la stella.'],
     ['sec-art', '#btnHistAll', 'Cronologia', 'Tutte le modifiche fatte, con data, ora e chi le ha fatte.'],
     ['sec-art', '#btnExport', 'Esporta', 'Salva l\'elenco in un file da aprire con Excel.'],
-    ['sec-art', '#btnNew', 'Nuova configurazione', 'Il più aggiunge un articolo con la sua ricetta e il suo schema.'],
+    ['sec-art', '#btnNew', 'Nuova configurazione', 'Il più aggiunge un articolo con la sua ricetta e la sua bancalizzazione (file a piano, scatole a fila, piani).'],
     ['sec-as', '#sec-as .probs-head', 'Assi', 'Le posizioni minime e massime degli assi per ogni robot.'],
     ['sec-as', '#aslist', 'Una tendina per robot', 'Anche qui una tendina per robot; nella riga i limiti di ogni asse. Assi, Dorsale (tendine Dorsale A e B) e Interfalde funzionano allo stesso modo.'],
     ['sec-cb', '#sec-cb .probs-head', 'Configurazione base', 'La schermata «Configurazione base» di ogni robot: livello 2, accosto scatole, tempi, interfalda, temporizzatori, zeri e controllo FTC patte. Con + la aggiungi, anche da una foto della schermata.'],
@@ -13726,6 +13807,7 @@ document.getElementById('q').oninput=function(e){q=e.target.value;draw()};draw()
       state.status = 'ready';
       render();
       renderQuick();
+      try { if (typeof wsFpRender === 'function') wsFpRender(); if (typeof crRender === 'function') crRender(); } catch (e) { /* bancalizzazione aggiornata al prossimo giro */ }
     }, err => {
       clearTimeout(timer);
       state.status = 'error'; state.errCode = err && err.code;
